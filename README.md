@@ -82,3 +82,15 @@ Notes
 - The first time someone signs in on a browser, saved data from the server overwrites that browser's local copy.
 - If sign-in works but saving fails, your host may be dropping the Authorization header. Add this line to .htaccess in the site folder: RewriteEngine On and RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 - The instructor page is not behind sign-in yet. It still uses class codes.
+
+## Sign-in folder (v6)
+Sign-in now lives in the auth/ folder.
+- auth/index.html is the sign-in page (sign in, create an account, sign out).
+- auth/gate.js protects the desktop. Anyone opening the standalone or student desktop who is not signed in goes to the sign-in page. After signing in, they return to the page they asked for.
+- login.html now just forwards to auth/index.html, so old links still work.
+
+Auth0 settings (update these, replacing any older URLs)
+- Allowed Callback URLs: https://yoursite.infinityfreeapp.com/awips_v5/auth/index.html
+- Allowed Logout URLs: the same address
+- Allowed Web Origins: https://yoursite.infinityfreeapp.com
+Only the sign-in page needs to be listed. pc.html no longer talks to Auth0 directly.
