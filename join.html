@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AWIPS II — Join Class</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:'Segoe UI',Tahoma,sans-serif;
+background:radial-gradient(ellipse at 20% 10%,#2b7bd6,#144b96 45%,#0a2a5c);color:#fff}
+.box{width:min(380px,92vw);text-align:center}
+h1{font-size:24px;font-weight:300}
+input{width:100%;height:44px;margin:8px 0;padding:0 12px;font-size:18px;border:1px solid #ffffff66;background:#ffffff26;color:#fff;box-sizing:border-box}
+input#code{text-transform:uppercase;letter-spacing:4px;text-align:center}
+button{width:100%;height:44px;margin-top:10px;font-size:16px;border:0;background:#fff;color:#144b96;cursor:pointer}
+#msg{min-height:22px;margin-top:12px;color:#ffd2cc}
+a{color:#fff}
+</style></head><body>
+<div class="box">
+  <h1>Join a Class</h1>
+  <form id="f">
+    <input id="code" maxlength="8" placeholder="Class code" autocomplete="off">
+    <input id="name" maxlength="60" placeholder="Your name" autocomplete="off">
+    <button type="submit">Join</button>
+  </form>
+  <div id="msg"></div>
+  <p><a href="index.html">Back</a></p>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+document.getElementById('code').value = (params.get('code') || '').toUpperCase();
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = document.getElementById('msg');
+  msg.textContent = 'Joining...';
+  const res = await fetch('api.php?action=join', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ code: document.getElementById('code').value, name: document.getElementById('name').value })
+  });
+  const data = await res.json();
+  if (!res.ok) { msg.textContent = data.error || 'Could not join.'; return; }
+  // Save who this student is so the desktop can check for commands.
+  localStorage.setItem('awipsStudent', JSON.stringify({ code: data.code, id: data.student_id }));
+  sessionStorage.setItem('nwsAuth', '1');   // lets pc.html open without the sign-in screen
+  location.href = 'pc.html';
+});
+</script>
+</body></html>

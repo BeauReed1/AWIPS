@@ -1,0 +1,1787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AWIPS II — NWS Forecaster Desktop</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.auth0.com/js/auth0-spa-js/2.18/auth0-spa-js.production.js"></script>
+<script src="auth.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',Tahoma,sans-serif}
+html,body{height:100%;overflow:hidden;background:#071936;user-select:none}
+#desk{position:fixed;inset:0 0 40px 0;background:#0d3266 url('https://i.ibb.co/mVdNmysm/IMG-2950.jpg') center/cover no-repeat}
+#icons{position:absolute;left:8px;top:8px;height:calc(100% - 16px);display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start;gap:6px}
+.ico{width:100px;display:flex;flex-direction:column;align-items:center;color:#fff;font-size:12px;text-align:center;padding:6px 2px;border-radius:4px;text-shadow:1px 1px 3px #000;border:1px solid transparent;cursor:default}
+.ico:hover,.ico.sel{background:#ffffff26;border-color:#ffffff40}
+.ico i{font-style:normal;font-size:30px;margin-bottom:4px}
+.win{position:absolute;display:flex;flex-direction:column;background:#f0f0f0;border:2px solid #0054e3;border-radius:6px;box-shadow:0 10px 30px #000a;min-width:300px;min-height:200px;overflow:hidden}
+.win.blur{border-color:#6b7c93}
+.win.blur .tb{background:linear-gradient(90deg,#6b7c93,#8a98ab)}
+.tb{background:linear-gradient(90deg,#0058e6,#2782ff);color:#fff;height:30px;flex:none;display:flex;align-items:center;gap:6px;padding:0 6px 0 10px;font-size:13px;font-weight:600;cursor:move}
+.tb .sp{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wb{width:28px;height:22px;border:1px solid #ffffff55;background:#ffffff26;color:#fff;border-radius:3px;cursor:pointer;font-size:12px}
+.wb:hover{background:#ffffff55}.wb.x:hover{background:#e81123}
+.bd{flex:1;position:relative;overflow:hidden;background:#141920;color:#e6edf3;user-select:text;min-height:0}
+.rz{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,#9aa 50%)}
+#taskbar{position:fixed;left:0;right:0;bottom:0;height:40px;background:#111a26f2;display:flex;align-items:center;gap:4px;padding:0 4px;z-index:9000}
+#tbItems{flex:1;display:flex;gap:4px;overflow:hidden;min-width:0}
+.tbb{height:32px;max-width:200px;padding:0 10px;background:#ffffff14;color:#fff;border:0;border-bottom:3px solid transparent;border-radius:4px;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tbb.on{background:#ffffff30;border-bottom-color:#38b6ff}
+#start{height:32px;background:#1f6feb;color:#fff;border:0;border-radius:4px;padding:0 14px;font-weight:700;cursor:pointer}
+#clock{color:#fff;font:12px Consolas,monospace;padding:0 10px;text-align:right;line-height:1.3}
+#smenu{position:fixed;left:4px;bottom:46px;width:250px;max-height:70vh;overflow:auto;background:#1c2430;color:#fff;border-radius:6px;padding:6px;z-index:9500;display:none;box-shadow:0 8px 24px #000}
+#smenu.on{display:block}
+#smenu div{padding:8px 10px;border-radius:4px;cursor:pointer;font-size:13px}
+#smenu div:hover{background:#ffffff1a}
+#smenu hr{border:0;border-top:1px solid #ffffff22;margin:6px 0}
+.dlg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;max-width:94vw;max-height:88vh;overflow:auto;background:#f0f0f0;color:#111;border:2px solid #0054e3;border-radius:6px;z-index:9800;box-shadow:0 12px 35px #000a}
+.dlg .tb{cursor:default}
+.dlg .in{padding:16px;font-size:13px;line-height:1.6}
+.pbar{height:16px;background:#d8d8d8;border:1px solid #999;margin:12px 0;overflow:hidden}
+.pbar div{height:100%;width:0;background:linear-gradient(90deg,#1b78e2,#38b6ff);transition:width .3s}
+.hid{display:none!important}
+.app{position:absolute;inset:0;display:flex;flex-direction:column;color:#e6edf3;font-size:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 10px;background:#1b232e;border-bottom:1px solid #2b3544;flex:none}
+.badge{background:#1f6feb;color:#fff;padding:2px 7px;border-radius:3px;font-size:11px;margin-right:6px}
+.clk{font:13px Consolas,monospace;color:#7ee787;background:#1b232e;padding:3px 8px;border-radius:4px}
+.warn{background:#3b1d1e;color:#ff7b72;border:1px solid #da3633;padding:3px 8px;border-radius:4px;font-weight:600}
+.tag{background:#0d1218;padding:3px 8px;border-radius:4px;color:#9fb0c7}
+.strip{position:relative;display:flex;align-items:flex-end;gap:3px;background:#1c232d;border-bottom:2px solid #2f81f7;padding:4px 6px 0;flex:none}
+.t{background:#26303e;color:#9fb0c7;padding:7px 10px;border-radius:5px 5px 0 0;cursor:pointer;font-weight:600;white-space:nowrap}
+.t.on{background:#2f81f7;color:#fff}
+.t b{padding:0 4px;opacity:.7;margin-left:6px}
+.t b:hover{opacity:1;color:#ff7b72}
+.plus{background:#26303e;color:#fff;border:0;padding:6px 12px;border-radius:5px 5px 0 0;cursor:pointer;font-size:14px}
+.addm{position:absolute;top:100%;right:6px;background:#1c2430;border:1px solid #344154;border-radius:4px;z-index:50;min-width:220px}
+.addm div{padding:8px 14px;cursor:pointer;white-space:nowrap}
+.addm div:hover{background:#2f81f7}
+.host{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.empty{margin:auto;color:#9fb0c7;font-size:14px}
+.panel{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.mapwrap{flex:1;display:flex;min-height:0}
+.mp{flex:1;position:relative;min-width:0}
+.map{position:absolute;inset:0}
+.lbl{position:absolute;top:6px;left:50%;transform:translateX(-50%);background:#0d1218cc;padding:3px 10px;border-radius:4px;z-index:500;font-size:11px;white-space:nowrap;pointer-events:none}
+.leg{position:absolute;bottom:8px;left:10px;background:#0d1218dd;padding:4px 8px;border-radius:4px;z-index:500;display:flex;align-items:center;gap:6px;font-size:11px}
+.grad{width:120px;height:10px;border-radius:2px}
+.gR{background:linear-gradient(90deg,#04e9e7,#02fd02,#fdf802,#fd9500,#fd0000,#f800fd)}
+.gV{background:linear-gradient(90deg,#00ff00,#222,#ff2a2a)}
+select,input[type=text],input[type=range],textarea{background:#0d1117;color:#e6edf3;border:1px solid #3c4b61;border-radius:4px;padding:5px;font-size:12px}
+input[type=text]{flex:1;min-width:0}
+.b{background:#2f81f7;color:#fff;border:0;border-radius:4px;padding:6px 10px;font-weight:600;cursor:pointer;font-size:12px;white-space:nowrap}
+.b:hover{background:#4090ff}
+.g{background:#444d56}.r{background:#da3633}.r:hover{background:#f85149}
+.scroll{flex:1;overflow:auto;min-height:0}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:6px 8px;border-bottom:1px solid #2b3544;text-align:left;vertical-align:top}
+th{background:#1b232e;color:#58a6ff;position:sticky;top:0}
+.sev{padding:2px 6px;border-radius:3px;font-weight:700;color:#fff}
+.hi{background:#da3633}.md{background:#d29922;color:#000}.lo{background:#2ea043}
+.side{width:300px;flex:none;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px;background:#161d27;border-right:1px solid #303a4b}
+.side label{color:#9fb0c7;font-size:11px;display:block;margin-bottom:-4px}
+.side select,.side input{width:100%}
+.row{display:flex;gap:6px}
+.wgtxt{flex:1;min-height:140px;width:100%;background:#0d1117;color:#7ee787;font:12px Consolas,monospace;border:1px solid #3c4b61;border-radius:4px;resize:none;padding:8px}
+.calc{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:1}
+.calc button{font-size:16px;padding:10px 0;border:1px solid #aaa;background:#fff;color:#111;border-radius:4px;cursor:pointer}
+.calc button.op{background:#dbe7ff}
+.cmd{height:100%;background:#0c0c0c;color:#cccccc;font:13px Consolas,monospace;display:flex;flex-direction:column;padding:6px}
+.cmd pre{flex:1;overflow:auto;white-space:pre-wrap;margin:0}
+.cmd .cl{display:flex;gap:0;align-items:center}
+.cmd input{flex:1;background:transparent;border:0;outline:none;color:#ccc;font:13px Consolas,monospace}
+.log{flex:1;overflow-y:auto;padding:10px;font:12px Consolas,monospace;min-height:0}
+.log div{margin-bottom:5px}
+.wgf{border:1px solid #b5b5b5;border-radius:3px;padding:6px 8px;background:#f4f4f4;color:#222}
+.wgf legend{padding:0 4px;font-weight:600;color:#222}
+.wgb{background:#e4e4e4;border:1px solid #8f8f8f;border-radius:4px;padding:5px 10px;color:#222;cursor:pointer;font-size:12px}
+.wgb:hover:not(:disabled){background:#d4d4d4}
+.wgb:disabled{color:#999;cursor:default;background:#ededed}
+.wgl{width:100%;background:#fff;color:#111;border:1px solid #aaa;font:12px 'DejaVu Sans',Tahoma,sans-serif}
+.wgi{width:150px;background:#fff;color:#111;border:1px solid #aaa;padding:4px;font:12px 'DejaVu Sans',Tahoma,sans-serif}
+.wgtxt2{width:100%;height:110px;background:#fff;color:#0a5c2c;border:1px solid #aaa;font:11px Consolas,monospace;resize:none}
+</style>
+</head>
+<body>
+<div id="desk"><div id="icons"></div></div>
+
+<div id="boot" class="dlg hid">
+  <div class="tb"><span class="sp">System Initialization</span></div>
+  <div class="in">
+    <strong>Please wait, launching AWIPS.exe</strong>
+    <div class="pbar"><div id="bpb"></div></div>
+    <p id="bst" style="color:#444">Initializing workstation modules...</p>
+    <ul style="list-style:none;margin-top:6px">
+      <li id="c1">⬜ Loading Keyless Base Maps &amp; WMS Overlays...</li>
+      <li id="c2">⬜ Syncing Synthetic Doppler &amp; Dual-PRF Feeds...</li>
+      <li id="c3">⬜ Connecting Spotter Network Ground Feed...</li>
+      <li id="c4">⬜ Embedding WarnGen Polygon Module...</li>
+    </ul>
+  </div>
+</div>
+
+<div id="dlg" class="dlg hid">
+  <div class="tb"><span class="sp" id="dt"></span><button class="wb x" id="dx">✕</button></div>
+  <div class="in" id="db"></div>
+</div>
+
+<div id="smenu"></div>
+
+<div id="taskbar">
+  <button id="start">⊞ Start</button>
+  <div id="tbItems"></div>
+  <div id="clock"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ===== Session guard =====
+// Sign-in is handled by auth.js (Auth0), loaded in <head>.
+
+// ===== Configuration =====
+// Optional: paste a CARTO API key here to unlock the CARTO Dark Matter base map.
+const CFG = { cartoApiKey: '' };
+const SET = Object.assign({ scan: 'real', rings: true, wall: 'https://i.ibb.co/mVdNmysm/IMG-2950.jpg' },
+  JSON.parse(localStorage.getItem('nwsSettings') || '{}'));
+const saveSet = () => localStorage.setItem('nwsSettings', JSON.stringify(SET));
+
+const SCAN_MIN = 3;          // every volume scan advances the simulated clock 3 minutes
+const FRAMES = 20;           // rolling loop of 20 radar frames
+const RADAR = { id: 'KTLX', lat: 35.3331, lng: -97.2776 };
+const DOM = { S: 34.3, N: 36.5, W: -98.9, E: -96.0 };
+const NX = 300, NY = Math.round(NX * (DOM.N - DOM.S) / (DOM.E - DOM.W));
+const scanMs = () => (SET.scan === 'fast' ? 12000 : 180000);
+
+// Hidden ground truth. The radar shows the signature; the scorer knows the truth.
+//   TOR = tornadic supercell (hook echo + rotation couplet)
+//   SVR = severe wind/hail (bow echo)
+//   NONE = non-severe pulse cell
+let STORMS = [
+  { id: 'S1', name: 'Moore / Norman Supercell', type: 'TOR',  lat: 35.36, lng: -97.52, vlat: 0.0075, vlng: 0.0105, peak: 64 },
+  { id: 'S2', name: 'Shawnee Bow Echo',         type: 'SVR',  lat: 35.30, lng: -96.98, vlat: 0.0060, vlng: 0.0140, peak: 58 },
+  { id: 'S3', name: 'El Reno Supercell',        type: 'TOR',  lat: 35.55, lng: -97.95, vlat: 0.0090, vlng: 0.0080, peak: 62 },
+  { id: 'S4', name: 'Guthrie Pulse Cell',       type: 'NONE', lat: 35.88, lng: -97.42, vlat: 0.0040, vlng: 0.0060, peak: 50 },
+  { id: 'S5', name: 'Enid Line Segment',        type: 'SVR',  lat: 36.35, lng: -97.85, vlat: 0.0070, vlng: 0.0110, peak: 56 },
+  { id: 'S6', name: 'Lawton Weak Cell',         type: 'NONE', lat: 34.62, lng: -98.35, vlat: 0.0030, vlng: 0.0045, peak: 47 }
+];
+const CITIES = [
+  ['Moore, OK', 35.34, -97.49], ['Norman, OK', 35.22, -97.44], ['El Reno, OK', 35.53, -97.95],
+  ['Yukon, OK', 35.50, -97.76], ['Guthrie, OK', 35.88, -97.42], ['Shawnee, OK', 35.33, -96.93],
+  ['Enid, OK', 36.40, -97.88], ['Lawton, OK', 34.60, -98.39]
+];
+const REPORTS = {
+  TOR:  [['Tornado / Funnel Cloud', 'hi', 'Rotating wall cloud with debris swirl at ground level.'],
+         ['Tornado Damage Reported', 'hi', 'Roof damage and debris across roadway, possible touchdown.']],
+  SVR:  [['Severe Wind Damage', 'hi', 'Power poles snapped and sheet metal blown across highway.'],
+         ['Large Hail (1.75 in)', 'md', 'Golf ball sized hail covering roadway.']],
+  NONE: [['Heavy Rain / Street Flooding', 'lo', 'Minor ponding on low-lying intersections.'],
+         ['Pea Size Hail', 'lo', 'Brief pea sized hail, no damage reported.']]
+};
+const SPOT = ['K5WX-Miller', 'N0SKY-Davis', 'W5TOR-Reed', 'KC5RDR-Brooks', 'N5HNT-Vance', 'WX-Spotter-412'];
+const EM_LINES = [
+  '[Emergency Mgmt] Requesting storm motion update for Cleveland County.',
+  '[Media Desk] Live truck en route. Need current warning status for OKC metro.',
+  '[Fire Dispatch] Holding units pending confirmed ground truth.',
+  '[Spotter Coord.] Chasers reporting slow-moving rotation on the southern cell.'
+];
+const NOTE = [
+  'SOP_Manuals.txt — Warning Operations Quick Reference (TRAINING)', '',
+  '1. Confirm storm identity and motion on SRM before issuing.',
+  '2. A TOR requires rotation (velocity couplet) or a confirmed tornado. Wind or hail alone is SVR.',
+  '3. The warned polygon should contain the storm at issuance.',
+  '4. Verify ground truth with Spotter Network and law enforcement before upgrading basis.',
+  '5. Use WarnGen to draft and coordinate EAS activation with the emergency manager.', '',
+  'This is a training simulation. Nothing here is transmitted to real alert systems.'
+].join('\n');
+const FILE_TXT = {
+  'Warning_Ops_Reference.txt': NOTE,
+  'EAS_Activation.txt': 'EAS ACTIVATION CHECKLIST (TRAINING)\n1. Confirm warning type and polygon.\n2. Contact emergency manager.\n3. Activate EAS and WEA per local plan.',
+  'OKC_Supercell_Drill.txt': 'DRILL: Supercell approaching Moore.\nIssue a TOR only if rotation is confirmed.',
+  'Bow_Echo_Drill.txt': 'DRILL: Bow echo ahead of Shawnee.\nIssue SVR for wind damage. Do not use TOR without rotation.',
+  'Scorecard_Nov.txt': 'Archived November training scorecard.',
+  'WarnGen_Template.txt': 'WarnGen template\nWUUS54 KOUN\nTORNADO WARNING\nLAT...LON',
+  'Readme.txt': 'AWIPS II training desktop. All data is simulated.'
+};
+const TABS = { radar: '📡 D2D Radar & Map', spotter: '🌪️ Spotter Reports', warngen: '⚠️ WarnGen & EAS', chat: '💬 NWSChat' };
+const APP = {
+  awips:    { t: 'AWIPS.exe — WFO Forecaster Workstation', ic: '📡', w: 1120, h: 700 },
+  notepad:  { t: 'Notepad', ic: '📝', w: 600, h: 460 },
+  calc:     { t: 'Calculator', ic: '🧮', w: 300, h: 420 },
+  obs:      { t: 'Observations — Surface Obs', ic: '🌡️', w: 760, h: 380 },
+  explorer: { t: 'File Explorer', ic: '🗂️', w: 620, h: 400 },
+  paint:    { t: 'Paint — Untitled', ic: '🎨', w: 720, h: 540 },
+  clock:    { t: 'Clock & Stopwatch', ic: '⏰', w: 380, h: 340 },
+  calendar: { t: 'Calendar', ic: '📅', w: 380, h: 380 },
+  cmd:      { t: 'Command Prompt', ic: '⬛', w: 660, h: 400 },
+  taskmgr:  { t: 'Task Manager', ic: '📊', w: 660, h: 420 },
+  stickies: { t: 'Sticky Notes', ic: '🗒️', w: 560, h: 420 },
+  recycle:  { t: 'Recycle Bin', ic: '🗑️', w: 520, h: 340 },
+  control:  { t: 'Control Panel', ic: '⚙️', w: 560, h: 430 },
+  browser:  { t: 'NWS Web Links', ic: '🌐', w: 520, h: 340 },
+  scores:   { t: 'Training Scorecard', ic: '🏆', w: 600, h: 380 },
+  warnlog:  { t: 'Warning Log', ic: '📋', w: 760, h: 400 },
+  tracker:  { t: 'Storm Tracker', ic: '🛰️', w: 760, h: 380 },
+  pdf:      { t: 'PDF Reader', ic: '📕', w: 820, h: 620 }
+};
+const ICONS = [
+  ['📡', 'AWIPS.exe',        () => launch('radar')],
+  ['⚠️', 'WarnGen.exe',      () => launch('warngen')],
+  ['🌪️', 'Spotter_Network',  () => launch('spotter')],
+  ['💬', 'NWSChat',          () => launch('chat')],
+  ['📝', 'Notepad',          () => openApp('notepad')],
+  ['🧮', 'Calculator',       () => openApp('calc')],
+  ['🌡️', 'Observations',     () => openApp('obs')],
+  ['🗂️', 'File_Explorer',    () => openApp('explorer')],
+  ['🎨', 'Paint',            () => openApp('paint')],
+  ['⏰', 'Clock',            () => openApp('clock')],
+  ['📅', 'Calendar',         () => openApp('calendar')],
+  ['⬛', 'Command_Prompt',   () => openApp('cmd')],
+  ['📊', 'Task_Manager',     () => openApp('taskmgr')],
+  ['🗒️', 'Sticky_Notes',     () => openApp('stickies')],
+  ['🗑️', 'Recycle_Bin',      () => openApp('recycle')],
+  ['⚙️', 'Control_Panel',    () => openApp('control')],
+  ['🌐', 'NWS_Web_Links',    () => openApp('browser')],
+  ['🏆', 'Scorecard',        () => openApp('scores')],
+  ['📋', 'Warning_Log',      () => openApp('warnlog')],
+  ['🛰️', 'Storm_Tracker',    () => openApp('tracker')],
+  ['📕', 'PDF_Reader',       () => openApp('pdf')]
+];
+const PROC = { awips: 'AWIPS.exe', notepad: 'notepad.exe', calc: 'calc.exe', obs: 'obs_client.exe', explorer: 'explorer.exe',
+  paint: 'mspaint.exe', clock: 'clock.exe', calendar: 'calendar.exe', cmd: 'cmd.exe', taskmgr: 'taskmgr.exe',
+  stickies: 'StickyNotes.exe', recycle: 'recycle.exe', control: 'control.exe', browser: 'nwsweb.exe', scores: 'scorecard.exe', warnlog: 'warnlog.exe', tracker: 'tracker.exe', pdf: 'PDFReader.exe' };
+
+const S = {
+  m: 0, t0: Math.floor(Date.now() / 60000) * 60000,   // m = simulated minutes since scenario start
+  frames: [], fi: 0, feed: false, play: true, op: 0.7, product: 'reflectivity', split: false,
+  booted: false, booting: false, pending: null, timer: null, anim: null, nextScan: 0,
+  reports: [], warnings: [], chat: [], draft: { pts: [], draw: true }, tabs: [], active: null
+};
+const M = {}, LYR = {}, PANEL = {}, W = {};
+let AW = null, zc = 10, cnt = 0;
+
+// ===== Helpers =====
+const $ = (s, r = document) => r.querySelector(s);
+const q = s => (AW ? AW.root.querySelector(s) : null);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pick = a => a[(Math.random() * a.length) | 0];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hhmm = m => new Date(S.t0 + m * 60000).toISOString().slice(11, 16) + 'Z';
+const utcNow = () => new Date().toISOString().slice(11, 16) + 'Z';
+const clampI = v => Math.max(0, Math.min(NX - 1, v));
+const clampJ = v => Math.max(0, Math.min(NY - 1, v));
+const T = (u, o = {}) => L.tileLayer(u, { maxZoom: 19, attribution: 'Map data © Esri / OSM contributors', ...o });
+const stormPos = (s, m) => ({ lat: s.lat + s.vlat * m, lng: s.lng + s.vlng * m });
+const typeOf = id => STORMS.find(s => s.id === id).type;
+const curFrame = () => S.frames[S.fi];
+
+function mkBase() {
+  const b = {
+    'Esri World Topographic': T('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'),
+    'OpenStreetMap Standard': T('https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+    'Esri World Imagery (Satellite)': T('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}')
+  };
+  if (CFG.cartoApiKey) {
+    b['CARTO Dark Matter'] = T(`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CFG.cartoApiKey.trim())}`);
+  }
+  return b;
+}
+function refreshMaps() { setTimeout(() => Object.values(M).forEach(m => m && m.invalidateSize()), 30); }
+function inPoly(lat, lng, pts) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [yi, xi] = pts[i], [yj, xj] = pts[j];
+    if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function nearestCity(lat, lng) {
+  let best = CITIES[0], bd = 1e9;
+  CITIES.forEach(c => { const d = (c[1] - lat) ** 2 + (c[2] - lng) ** 2; if (d < bd) { bd = d; best = c; } });
+  return best[0];
+}
+
+// ===== Procedural radar engine =====
+const hash2 = (x, y) => {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+};
+const vnoise = (x, y) => {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+};
+const REFL_T = [[15,[4,233,231]],[20,[1,159,244]],[25,[3,0,244]],[30,[2,253,2]],[35,[1,197,1]],[40,[0,142,0]],
+  [45,[253,248,2]],[50,[229,188,0]],[55,[253,149,0]],[60,[253,0,0]],[65,[212,0,0]],[70,[188,0,0]],[75,[248,0,253]]];
+const CV = document.createElement('canvas'); CV.width = NX; CV.height = NY;
+const CX = CV.getContext('2d');
+const toUrl = buf => { CX.putImageData(new ImageData(buf, NX, NY), 0, 0); return CV.toDataURL('image/png'); };
+
+// Builds one volume scan: reflectivity and storm-relative velocity rasters, drawn like NEXRAD output.
+function genFrame(m) {
+  const R = new Float32Array(NX * NY), V = new Float32Array(NX * NY);
+  const dLon = (DOM.E - DOM.W) / NX, dLat = (DOM.N - DOM.S) / NY;
+  STORMS.forEach((s, si) => {
+    const p = stormPos(s, m);
+    const dl = Math.hypot(s.vlng, s.vlat) || 1, ux = s.vlng / dl, uy = s.vlat / dl;
+    const tor = s.type === 'TOR', svr = s.type === 'SVR';
+    const su = tor ? 0.062 : svr ? 0.085 : 0.042, sv = tor ? 0.042 : svr ? 0.026 : 0.038;
+    const arcs = [];
+    if (tor) { // hook echo wrapping the rear-right flank
+      const cx = p.lng - ux * 0.035 + uy * 0.03, cy = p.lat - uy * 0.035 - ux * 0.03;
+      for (let a = 150; a <= 330; a += 6) { const t = a * Math.PI / 180; arcs.push([cx + 0.03 * Math.cos(t), cy + 0.03 * Math.sin(t), 56, 0.0065]); }
+    }
+    if (svr) { // bow echo bulging ahead of the storm
+      const phi = Math.atan2(uy, ux);
+      for (let a = -60; a <= 60; a += 6) { const t = phi + a * Math.PI / 180; arcs.push([p.lng + 0.07 * Math.cos(t), p.lat + 0.07 * Math.sin(t), 57, 0.0065]); }
+    }
+    for (let k = 0; k < 4; k++) { // satellite cells
+      const ox = (hash2(si * 7 + k, 11) - 0.5) * 0.16, oy = (hash2(si * 7 + k, 29) - 0.5) * 0.16;
+      arcs.push([p.lng + ox, p.lat + oy, s.peak - 14, 0.028]);
+    }
+    const Rw = 0.2;
+    const i0 = clampI(Math.floor((p.lng - Rw - DOM.W) / dLon)), i1 = clampI(Math.ceil((p.lng + Rw - DOM.W) / dLon));
+    const j0 = clampJ(Math.floor((DOM.N - (p.lat + Rw)) / dLat)), j1 = clampJ(Math.ceil((DOM.N - (p.lat - Rw)) / dLat));
+    for (let j = j0; j <= j1; j++) {
+      const y = DOM.N - (j + 0.5) * dLat;
+      for (let i = i0; i <= i1; i++) {
+        const x = DOM.W + (i + 0.5) * dLon, dx = x - p.lng, dy = y - p.lat;
+        const a = dx * ux + dy * uy, b = -dx * uy + dy * ux;
+        let v = s.peak * Math.exp(-(a * a) / (2 * su * su) - (b * b) / (2 * sv * sv));
+        for (const [ax, ay, pk, sg] of arcs) {
+          const ex = x - ax, ey = y - ay, e = pk * Math.exp(-(ex * ex + ey * ey) / (2 * sg * sg));
+          if (e > v) v = e;
+        }
+        const k = j * NX + i;
+        if (v > R[k]) R[k] = v;
+        if (v >= 20 && (tor || svr)) { // Doppler: rotation couplet for TOR, outflow for SVR
+          const mx = dx * 111 * Math.cos(p.lat * Math.PI / 180), my = dy * 111;
+          const r = Math.hypot(mx, my) + 1e-6;
+          const lx = (x - RADAR.lng) * 111 * Math.cos(RADAR.lat * Math.PI / 180), ly = (y - RADAR.lat) * 111;
+          const ll = Math.hypot(lx, ly) + 1e-6;
+          let vms = 0;
+          if (tor) { const vt = r < 1.2 ? 40 * r / 1.2 : 40 * 1.2 / r; vms = vt * ((-my / r) * lx + (mx / r) * ly) / ll; }
+          else vms = 14 * Math.exp(-(r * r) / (2 * 0.3 * 0.3)) * (mx * lx + my * ly) / (r * ll);
+          V[k] += vms * 1.944;
+        }
+      }
+    }
+  });
+  // Ragged texture and clamp
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+    const k = j * NX + i;
+    if (R[k] > 8) {
+      R[k] += (vnoise(i * 0.3 + m * 0.05, j * 0.3) - 0.5) * 6;
+      V[k] += (vnoise(i * 0.6 + 90, j * 0.6 + m * 0.02) - 0.5) * 3;
+    }
+    if (R[k] < 0) R[k] = 0;
+    if (R[k] > 78) R[k] = 78;
+  }
+  const rgba = new Uint8ClampedArray(NX * NY * 4), vgba = new Uint8ClampedArray(NX * NY * 4);
+  for (let k = 0; k < NX * NY; k++) {
+    const o = k * 4, d = R[k];
+    if (d >= 15) {
+      let c = REFL_T[0][1];
+      for (const [t, cc] of REFL_T) if (d >= t) c = cc;
+      rgba[o] = c[0]; rgba[o + 1] = c[1]; rgba[o + 2] = c[2]; rgba[o + 3] = 215;
+    }
+    const vv = V[k];
+    if (d >= 15 && Math.abs(vv) >= 5) {
+      const f = Math.min(1, (Math.abs(vv) - 5) / 50);
+      if (vv < 0) { // inbound (toward radar): green
+        vgba[o] = 60 - 60 * f; vgba[o + 1] = 255 - 155 * f; vgba[o + 2] = 60 - 60 * f;
+      } else {      // outbound (away from radar): red
+        vgba[o] = 255 - 135 * f; vgba[o + 1] = 60 - 60 * f; vgba[o + 2] = 60 - 60 * f;
+      }
+      vgba[o + 3] = 215;
+    }
+  }
+  return { m, label: hhmm(m), refl: toUrl(rgba), vel: toUrl(vgba) };
+}
+
+function initFeed() {
+  S.frames = [];
+  for (let k = FRAMES - 1; k >= 0; k--) S.frames.push(genFrame(S.m - SCAN_MIN * k)); // oldest first
+  S.fi = FRAMES - 1;
+  S.feed = true;
+  restartScanTimer();
+  if (!S.anim) S.anim = setInterval(() => {
+    if (S.play && S.feed) { S.fi = (S.fi + 1) % S.frames.length; paintRadar(); }
+  }, 700);
+}
+function restartScanTimer() {
+  clearInterval(S.timer);
+  if (!S.feed) return;
+  S.timer = setInterval(scan, scanMs());
+  S.nextScan = Date.now() + scanMs();
+}
+// Every volume scan: drop the oldest frame and add a new one at the end of the loop.
+function scan() {
+  if (!S.feed) return;
+  S.m += SCAN_MIN;
+  S.frames.shift();
+  S.frames.push(genFrame(S.m));
+  S.nextScan = Date.now() + scanMs();
+  if (Math.random() < 0.4) genReport(false);
+  if (Math.random() < 0.35) addChat(pick(EM_LINES));
+  refreshAll();
+}
+function refreshAll() {
+  paintRadar(); paintWG(); renderWarnings(); renderPins(); updateBar();
+  if (PANEL.spotter) renderSpotter();
+}
+
+// ===== Window manager =====
+const BUILD = {
+  awips: buildAwips, notepad: buildNotepad, calc: buildCalc, obs: buildObs, explorer: buildExplorer,
+  paint: buildPaint, clock: buildClock, calendar: buildCalendar, cmd: buildCmd, taskmgr: buildTaskmgr,
+  stickies: buildStickies, recycle: buildRecycle, control: buildControl, browser: buildBrowser, scores: buildScores,
+  warnlog: buildWarnLog, tracker: buildTracker, pdf: buildPdf
+};
+
+function openApp(id, arg) {
+  if (W[id]) {
+    if (arg && W[id].api && W[id].api.open) W[id].api.open(arg);
+    return restoreWin(id);
+  }
+  const a = APP[id], el = document.createElement('div'), off = cnt++ % 8;
+  el.className = 'win';
+  el.style.cssText = `left:${60 + off * 28}px;top:${28 + off * 24}px;width:${a.w}px;height:${Math.min(a.h, innerHeight - 110)}px;z-index:${++zc}`;
+  el.innerHTML = `<div class="tb"><span class="sp">${a.ic} ${a.t}</span>
+    <button class="wb" data-a="min" title="Minimize">–</button>
+    <button class="wb" data-a="max" title="Maximize">□</button>
+    <button class="wb x" data-a="x" title="Close">✕</button></div>
+    <div class="bd"></div><div class="rz"></div>`;
+  $('#desk').appendChild(el);
+  const btn = document.createElement('button');
+  btn.className = 'tbb';
+  btn.textContent = a.ic + ' ' + a.t.split(' — ')[0];
+  btn.onclick = () => toggleWin(id);
+  $('#tbItems').appendChild(btn);
+  const bd = el.querySelector('.bd');
+  W[id] = { el, btn, bd, rect: null, api: null, stop: null };
+  new ResizeObserver(refreshMaps).observe(bd);
+  el.addEventListener('pointerdown', () => focusWin(id));
+  el.querySelector('.tb').addEventListener('pointerdown', e => { if (!e.target.closest('button')) dragWin(e, id); });
+  el.querySelector('.rz').addEventListener('pointerdown', e => resizeWin(e, id));
+  el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => ({
+    min: () => minWin(id), max: () => maxWin(id), x: () => closeWin(id)
+  })[b.dataset.a]());
+  const built = BUILD[id](bd, arg) || {};
+  W[id].api = built.api || null;
+  W[id].stop = built.stop || null;
+  focusWin(id);
+}
+function focusWin(id) {
+  if (!W[id]) return;
+  W[id].el.style.zIndex = ++zc;
+  Object.entries(W).forEach(([k, w]) => { w.el.classList.toggle('blur', k !== id); w.btn.classList.toggle('on', k === id); });
+}
+function restoreWin(id) { W[id].el.classList.remove('hid'); focusWin(id); refreshMaps(); }
+function minWin(id) { W[id].el.classList.add('hid'); W[id].btn.classList.remove('on'); }
+function toggleWin(id) {
+  const w = W[id];
+  if (w.el.classList.contains('hid')) restoreWin(id);
+  else if (w.btn.classList.contains('on')) minWin(id);
+  else focusWin(id);
+}
+function maxWin(id) {
+  const w = W[id], el = w.el;
+  if (w.rect) { Object.assign(el.style, { left: w.rect.l, top: w.rect.t, width: w.rect.w, height: w.rect.h }); w.rect = null; }
+  else {
+    w.rect = { l: el.style.left, t: el.style.top, w: el.style.width, h: el.style.height };
+    Object.assign(el.style, { left: '0px', top: '0px', width: '100%', height: 'calc(100% - 0px)' });
+  }
+  refreshMaps();
+}
+function closeWin(id) {
+  const w = W[id];
+  if (!w) return;
+  try { w.stop && w.stop(); } catch (e) { /* ignore cleanup errors */ }
+  w.el.remove(); w.btn.remove(); delete W[id];
+}
+function dragWin(e, id) {
+  const w = W[id];
+  if (w.rect) return;
+  e.preventDefault(); focusWin(id);
+  const el = w.el, sx = e.clientX - el.offsetLeft, sy = e.clientY - el.offsetTop;
+  const mv = ev => { el.style.left = ev.clientX - sx + 'px'; el.style.top = Math.max(0, ev.clientY - sy) + 'px'; };
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+}
+function resizeWin(e, id) {
+  const w = W[id];
+  if (w.rect) return;
+  e.preventDefault();
+  const el = w.el, sx = e.clientX, sy = e.clientY, w0 = el.offsetWidth, h0 = el.offsetHeight;
+  const mv = ev => { el.style.width = Math.max(300, w0 + ev.clientX - sx) + 'px'; el.style.height = Math.max(200, h0 + ev.clientY - sy) + 'px'; };
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+}
+
+// ===== Boot & launch =====
+async function launch(tab) {
+  if (W.awips) { restoreWin('awips'); if (tab) openTab(tab); return; }
+  if (S.booting) return;
+  S.pending = tab || 'radar';
+  if (!S.booted) {
+    S.booting = true;
+    await runBoot();
+    S.booted = true; S.booting = false;
+  }
+  openApp('awips');
+}
+async function runBoot() {
+  $('#boot').classList.remove('hid');
+  const steps = [
+    ['c1', 'Keyless Base Maps & WMS Overlays Ready', 30],
+    ['c2', 'Synthetic Doppler & Dual-PRF Feeds Synced', 60],
+    ['c3', 'Spotter Network Ground Feed Connected', 85],
+    ['c4', 'WarnGen Polygon Module Embedded', 100]
+  ];
+  for (const [id, label, pct] of steps) {
+    await sleep(350);
+    if (id === 'c2') initFeed();
+    if (id === 'c3') for (let i = 0; i < 4; i++) genReport(false);
+    $('#' + id).textContent = '✅ ' + label;
+    $('#bpb').style.width = pct + '%';
+    $('#bst').textContent = label;
+  }
+  await sleep(250);
+  $('#boot').classList.add('hid');
+}
+
+// ===== AWIPS suite (tabbed) =====
+function buildAwips(bd) {
+  bd.innerHTML = `<div class="app">
+    <div class="bar" style="background:#0d1218;justify-content:space-between">
+      <span style="font-weight:700"><b class="badge">NWS</b>AWIPS II Forecaster Workstation — WFO OUN Training Simulation</span>
+      <span style="display:flex;gap:10px;align-items:center">
+        <span class="clk" data-utc>UTC --:--:--</span>
+        <span class="tag" data-score style="color:#f2cc60;font-weight:700">Score: 50</span>
+        <span class="warn" data-wcnt>Active Warnings: 0</span>
+        <button class="b r" data-end>End Scenario &amp; Score</button>
+      </span>
+    </div>
+    <div class="strip" data-strip></div>
+    <div class="host" data-host><div class="empty hid" data-empty>No tabs open. Use + to open one.</div></div>
+  </div>`;
+  AW = { root: bd, strip: bd.querySelector('[data-strip]'), host: bd.querySelector('[data-host]') };
+  bd.querySelector('[data-end]').onclick = calcScore;
+  const first = S.pending || S.active || S.tabs[0] || 'radar';
+  S.pending = null;
+  if (!S.tabs.includes(first)) S.tabs.push(first);
+  setActive(first);
+  updateBar();
+  return { stop: () => { Object.keys(PANEL).forEach(destroyPanel); AW = null; } };
+}
+function openTab(id) {
+  if (!AW) { launch(id); return; }
+  if (!S.tabs.includes(id)) S.tabs.push(id);
+  setActive(id);
+}
+function closeTab(id) {
+  S.tabs = S.tabs.filter(t => t !== id);
+  destroyPanel(id);
+  if (S.active === id) S.active = S.tabs[0] || null;
+  if (S.active) ensurePanel(S.active);
+  drawTabs(); updatePanels(); refreshMaps();
+}
+function setActive(id) {
+  S.active = id;
+  ensurePanel(id);
+  drawTabs(); updatePanels(); refreshMaps();
+}
+function ensurePanel(id) {
+  if (PANEL[id]) return;
+  const d = document.createElement('div');
+  d.className = 'panel';
+  AW.host.appendChild(d);
+  PANEL[id] = d;
+  ({ radar: initRadar, spotter: initSpotter, warngen: initWG, chat: initChat })[id](d);
+}
+function destroyPanel(id) {
+  if (!PANEL[id]) return;
+  if (id === 'radar') {
+    [M.main, M.sec].forEach(m => m && m.remove());
+    M.main = M.sec = null;
+    ['refl', 'velM', 'velS', 'spotR', 'warnR', 'ringR', 'ringS'].forEach(k => LYR[k] = null);
+  }
+  if (id === 'warngen') {
+    M.wg && M.wg.remove(); M.wg = null;
+    ['refW', 'draftW', 'warnW', 'ringW'].forEach(k => LYR[k] = null);
+  }
+  PANEL[id].remove();
+  delete PANEL[id];
+}
+function drawTabs() {
+  const st = AW.strip;
+  const closed = Object.keys(TABS).filter(k => !S.tabs.includes(k));
+  st.innerHTML = S.tabs.map(id => `<div class="t${id === S.active ? ' on' : ''}" data-id="${id}">${TABS[id]}<b data-x="${id}" title="Close tab">✕</b></div>`).join('')
+    + `<button class="plus" title="Open a tab">+</button>`
+    + `<div class="addm hid">${closed.map(k => `<div data-add="${k}">${TABS[k]}</div>`).join('') || '<div>All tabs are open</div>'}</div>`;
+  st.querySelectorAll('.t').forEach(t => t.onclick = e => {
+    if (e.target.dataset.x) closeTab(e.target.dataset.x); else setActive(t.dataset.id);
+  });
+  st.querySelector('.plus').onclick = () => st.querySelector('.addm').classList.toggle('hid');
+  st.querySelectorAll('[data-add]').forEach(d => d.onclick = () => openTab(d.dataset.add));
+}
+function updatePanels() {
+  Object.keys(PANEL).forEach(k => PANEL[k].classList.toggle('hid', k !== S.active));
+  AW.root.querySelector('[data-empty]').classList.toggle('hid', S.tabs.length > 0);
+}
+function updateBar() {
+  if (!AW) return;
+  const w = q('[data-wcnt]'); if (w) w.textContent = 'Active Warnings: ' + S.warnings.length;
+  const sc = q('[data-score]'); if (sc) sc.textContent = 'Score: ' + evaluate().total;
+}
+
+// ===== Tab 1: D2D Radar =====
+function drawRings(g) {
+  if (!g) return;
+  g.clearLayers();
+  if (!SET.rings) return;
+  [50, 100, 150].forEach(km => L.circle([RADAR.lat, RADAR.lng], { radius: km * 1000, color: '#8ab4ff', weight: 1, dashArray: '4 6', fill: false, interactive: false }).addTo(g));
+  L.circleMarker([RADAR.lat, RADAR.lng], { radius: 4, color: '#fff', fillColor: '#ff3b3b', fillOpacity: 1, weight: 1 })
+    .bindTooltip(RADAR.id + ' radar site').addTo(g);
+}
+const refreshRings = () => [LYR.ringR, LYR.ringS, LYR.ringW].forEach(drawRings);
+
+function initRadar(d) {
+  d.innerHTML = `<div class="bar">
+      <button class="b g" data-l="single">Single Pane</button>
+      <button class="b g" data-l="split">D2D Split (Refl / SRM)</button>
+      <span>Product:</span>
+      <select data-p>
+        <option value="reflectivity">Base Reflectivity (dBZ)</option>
+        <option value="velocity">Storm Relative Motion (SRM)</option>
+      </select>
+      <span>Opacity:</span><input type="range" data-o min="0.1" max="1" step="0.1" value="${S.op}" style="width:100px">
+      <button class="b" data-pl>${S.play ? '⏸ Pause' : '▶ Play'}</button>
+      <button class="b g" data-st>⏭ Step</button>
+      <span class="tag" data-fi></span>
+      <span class="tag" data-next></span>
+    </div>
+    <div class="mapwrap">
+      <div class="mp"><div class="map" data-m1></div>
+        <div class="lbl" data-lb>Pane 1: Base Reflectivity (dBZ) — ${RADAR.id}</div>
+        <div class="leg"><span>15</span><div class="grad gR"></div><span>75+ dBZ</span></div></div>
+      <div class="mp ${S.split ? '' : 'hid'}" data-p2><div class="map" data-m2></div>
+        <div class="lbl">Pane 2: Storm Relative Motion (SRM)</div>
+        <div class="leg"><span>-60 kt</span><div class="grad gV"></div><span>+60 kt</span></div></div>
+    </div>`;
+  const q2 = s => d.querySelector(s);
+  const C = [35.5, -97.5];
+  const b1 = mkBase(), b2 = mkBase();
+  const m = L.map(q2('[data-m1]'), { center: C, zoom: 8, layers: [Object.values(b1)[0]] });
+  const s2 = L.map(q2('[data-m2]'), { center: C, zoom: 8, layers: [Object.values(b2)[0]] });
+  const bounds = [[DOM.S, DOM.W], [DOM.N, DOM.E]];
+  const f = curFrame();
+  LYR.refl = L.imageOverlay(f.refl, bounds, { opacity: S.op }).addTo(m);
+  LYR.velM = L.imageOverlay(f.vel, bounds, { opacity: 0 }).addTo(m);
+  LYR.velS = L.imageOverlay(f.vel, bounds, { opacity: S.op }).addTo(s2);
+  LYR.spotR = L.layerGroup().addTo(m);
+  LYR.warnR = L.layerGroup().addTo(m);
+  LYR.ringR = L.layerGroup().addTo(m);
+  LYR.ringS = L.layerGroup().addTo(s2);
+  const labels = T('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { opacity: 0.75 }).addTo(m);
+  const wms = (u, l) => L.tileLayer.wms(u, { layers: l, format: 'image/png', transparent: true, opacity: 0.7 });
+  L.control.layers(b1, {
+    'Spotter Network Pins': LYR.spotR, 'Issued WarnGen Polygons': LYR.warnR, 'Roads & Place Labels': labels,
+    'Live CONUS NEXRAD (IEM WMS)': wms('https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi?', 'nexrad-n0q-900913'),
+    'Live NWS Warnings (NOAA WMS)': wms('https://opengeo.ncep.noaa.gov/geoserver/wwa/ows?', 'warnings')
+  }, { collapsed: false }).addTo(m);
+  L.control.layers(b2, {}, { collapsed: true }).addTo(s2);
+  M.main = m; M.sec = s2;
+  drawRings(LYR.ringR); drawRings(LYR.ringS);
+  m.on('moveend', () => { if (S.split) s2.setView(m.getCenter(), m.getZoom(), { animate: false }); });
+
+  d.querySelectorAll('[data-l]').forEach(btn => btn.onclick = () => {
+    S.split = btn.dataset.l === 'split';
+    q2('[data-p2]').classList.toggle('hid', !S.split);
+    refreshMaps();
+    if (S.split) s2.setView(m.getCenter(), m.getZoom(), { animate: false });
+  });
+  q2('[data-p]').onchange = e => {
+    S.product = e.target.value;
+    q2('[data-lb]').textContent = S.product === 'velocity' ? 'Pane 1: Storm Relative Motion (SRM)' : 'Pane 1: Base Reflectivity (dBZ)';
+    paintRadar();
+  };
+  q2('[data-o]').oninput = e => { S.op = +e.target.value; paintRadar(); };
+  q2('[data-pl]').onclick = e => { S.play = !S.play; e.target.textContent = S.play ? '⏸ Pause' : '▶ Play'; };
+  q2('[data-st]').onclick = () => {
+    S.play = false; q2('[data-pl]').textContent = '▶ Play';
+    S.fi = (S.fi + 1) % S.frames.length; paintRadar();
+  };
+  paintRadar(); renderWarnings(); renderPins();
+}
+function paintRadar() {
+  const f = curFrame();
+  if (!f || !LYR.refl) return;
+  LYR.refl.setUrl(f.refl); LYR.velM.setUrl(f.vel); LYR.velS.setUrl(f.vel);
+  LYR.refl.setOpacity(S.product === 'reflectivity' ? S.op : 0);
+  LYR.velM.setOpacity(S.product === 'velocity' ? S.op : 0);
+  LYR.velS.setOpacity(S.op);
+  if (PANEL.radar) {
+    const fi = PANEL.radar.querySelector('[data-fi]');
+    if (fi) fi.textContent = `${RADAR.id} ${f.label} · Frame ${S.fi + 1}/${FRAMES}`;
+    const ps = PANEL.radar.querySelector('[data-p]');
+    if (ps) ps.value = S.product;
+  }
+}
+function renderWarnings() {
+  [[LYR.warnR, true], [LYR.warnW, S.wg.visible]].forEach(([g, on]) => {
+    if (!g) return;
+    g.clearLayers();
+    if (!on) return;
+    S.warnings.forEach(w => L.polygon(w.coords, { color: w.type === 'TOR' ? '#ff2a2a' : '#ffaa00', weight: 3, fillOpacity: 0.2 }).addTo(g)
+      .bindPopup(`<b>${w.type} WARNING #${w.n}</b><br>Basis: ${esc(w.basis)}<br>Threat: ${esc(w.threat)}<br>Issued ${hhmm(w.t)} · Expires ${hhmm(w.t + w.dur)}`));
+  });
+}
+function renderPins() {
+  if (!LYR.spotR) return;
+  LYR.spotR.clearLayers();
+  S.reports.forEach(r => L.circleMarker([r.lat, r.lng], { radius: 6, color: '#fff', weight: 2, fillColor: r.s === 'hi' ? '#da3633' : r.s === 'md' ? '#d29922' : '#2ea043', fillOpacity: 1 })
+    .addTo(LYR.spotR).bindPopup(`<b>${esc(r.hazard)}</b><br>${esc(r.city)} (${esc(r.spotter)})<br>${esc(r.remark)}`));
+}
+function inspect(lat, lng) {
+  openTab('radar');
+  if (M.main) M.main.setView([lat, lng], 10);
+}
+
+// ===== Tab 2: Spotter Network =====
+function genReport(log = true) {
+  const s = pick(STORMS), p = stormPos(s, S.m);
+  // Spotter reports follow the true storm type most of the time, with some noise.
+  const kind = Math.random() < 0.8 ? s.type : pick(['TOR', 'SVR', 'NONE']);
+  const t = pick(REPORTS[kind]);
+  const rep = {
+    id: 'SR-' + (1000 + Math.random() * 9000 | 0), time: utcNow(), spotter: pick(SPOT),
+    city: nearestCity(p.lat, p.lng), hazard: t[0], s: t[1], remark: t[2],
+    lat: +(p.lat + (Math.random() - 0.5) * 0.04).toFixed(4), lng: +(p.lng + (Math.random() - 0.5) * 0.04).toFixed(4)
+  };
+  S.reports.unshift(rep);
+  if (S.reports.length > 40) S.reports.pop();
+  if (log) addChat(`[Spotter Network] ${esc(rep.spotter)} near ${esc(rep.city)}: ${esc(rep.hazard)} — "${esc(rep.remark)}"`);
+  renderSpotter(); renderPins();
+}
+function initSpotter(d) {
+  d.innerHTML = `<div class="bar">
+      <b style="color:#58a6ff">Spotter Network — NWS Internal Ground Truth Feed</b>
+      <span style="flex:1"></span>
+      <button class="b" data-gen>+ Simulate New Report</button>
+      <span class="tag" data-rc></span>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Time</th><th>Spotter</th><th>Location</th><th>Hazard</th><th>Remarks</th><th></th></tr></thead>
+      <tbody data-tb></tbody>
+    </table></div>`;
+  d.querySelector('[data-gen]').onclick = () => genReport(true);
+  renderSpotter();
+}
+function renderSpotter() {
+  const d = PANEL.spotter;
+  if (!d) return;
+  d.querySelector('[data-rc]').textContent = S.reports.length + ' Active Reports';
+  d.querySelector('[data-tb]').innerHTML = S.reports.map(r => `<tr>
+      <td>${r.time}</td><td><b>${esc(r.spotter)}</b></td>
+      <td>${esc(r.city)} (${r.lat}, ${r.lng})</td>
+      <td><span class="sev ${r.s}">${esc(r.hazard)}</span></td>
+      <td>${esc(r.remark)}</td>
+      <td><button class="b" onclick="inspect(${r.lat},${r.lng})">Inspect on Radar</button></td>
+    </tr>`).join('');
+}
+
+// ===== Tab 3: WarnGen & EAS (laid out like the WarnGen dialog) =====
+const WG_BASIS = ['Doppler radar indicated', 'Trained spotters reported', 'Law Enforcement Reported',
+  'Emergency Management Reported', 'Broadcast Media Reported', 'Public reported'];
+const WG_THREAT = {
+  TOR: ['TORNADO...RADAR INDICATED', 'TORNADO...OBSERVED', 'Tornado damage threat CONSIDERABLE', 'Tornado damage threat CATASTROPHIC'],
+  QLCS: ['TORNADO...RADAR INDICATED', 'Tornado damage threat CONSIDERABLE'],
+  SVR: ['60 mph wind', '70 mph wind', '80 mph wind', '0.75 in hail', '1.00 in hail', '1.75 in hail', '2.75 in hail']
+};
+const WG_PRODS = [['SWS', 'Impact Special Weather Statement'], ['SVR', 'Severe T-storm WARNING'], ['TOR', 'Tornado WARNING'],
+  ['QLCS', 'Tornado WARNING (QLCS)'], ['SVS', 'Severe Weather Statement'], ['OTH', 'Other:']];
+const WG_OTHER = ['Dust Advisory', 'Flood Advisory', 'Special Weather Statement'];
+const WG_SWS = ['NEW', 'CONTINUE', 'EXPIRE', 'CORRECT/REISSUE'];
+const WG_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WG_MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const wgDefaults = () => ({ prod: 'SVR', basis: 0, threat: 0, dur: 45, edit: 'both', track: 'one', visible: true,
+  sws: 'CORRECT/REISSUE', other: 'Dust Advisory', text: '', ready: false, trackPts: [] });
+S.wg = wgDefaults();
+const isWarnProd = p => p === 'SVR' || p === 'TOR' || p === 'QLCS';
+const p2 = n => String(n).padStart(2, '0');
+function timeStr(m) {
+  const d = new Date(S.t0 + m * 60000);
+  return `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} ${WG_DAYS[d.getUTCDay()]} ${d.getUTCDate()}-${WG_MONS[d.getUTCMonth()]}`;
+}
+function threatList() {
+  const p = S.wg.prod;
+  return WG_THREAT[p] || WG_THREAT.SVR;
+}
+function initWG(d) {
+  d.innerHTML = `<div class="mapwrap">
+    <div style="width:450px;flex:none;overflow:auto;background:#ececec;color:#222;padding:8px;display:flex;flex-direction:column;gap:6px;font-size:12px">
+      <div style="display:flex;gap:8px">
+        <fieldset class="wgf" style="flex:1"><legend>Backup</legend>
+          WFO: <select data-bk style="font:12px inherit"><option>none</option><option>TSA</option><option>DDC</option></select></fieldset>
+        <fieldset class="wgf" style="flex:1"><legend>Track type</legend>
+          <label><input type="radio" name="tt" value="one"> One Storm</label><br>
+          <label><input type="radio" name="tt" value="line"> Line of Storms</label></fieldset>
+        <fieldset class="wgf" style="flex:1"><legend>Edit</legend>
+          <label><input type="radio" name="ed" value="box"> Box</label><br>
+          <label><input type="radio" name="ed" value="track"> Track</label><br>
+          <label><input type="radio" name="ed" value="both"> Box and Track</label></fieldset>
+      </div>
+      <fieldset class="wgf"><legend>Redraw Box on Screen from:</legend>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button class="wgb" disabled>Track</button>
+          <button class="wgb" data-rwarn>Warned/Hatched Area</button>
+          <button class="wgb" disabled>Dam Break Threat Area</button>
+          <span style="flex:1"></span>
+          <label><input type="checkbox" data-vis checked> Warned Area Visible</label></div></fieldset>
+      <fieldset class="wgf"><legend>Product type</legend>
+        ${WG_PRODS.map(([id, label]) => `<div style="display:flex;align-items:center;gap:6px;margin:3px 0">
+          <label style="flex:1"><input type="radio" name="pt" value="${id}"> ${label}</label>
+          ${id === 'SWS' ? `<select data-sws>${WG_SWS.map(x => `<option>${x}</option>`).join('')}</select>` : ''}
+          ${id === 'OTH' ? `<select data-oth>${WG_OTHER.map(x => `<option>${x}</option>`).join('')}</select>` : ''}</div>`).join('')}
+      </fieldset>
+      <fieldset class="wgf"><legend>Time Range</legend>
+        Duration: <select data-dur><option>30</option><option>45</option><option>60</option></select> min
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+          <input class="wgi" data-t0 readonly> to <input class="wgi" data-t1 readonly>
+          <button class="wgb" disabled>Change...</button></div></fieldset>
+      <select data-basis size="6" class="wgl"></select>
+      <select data-threat size="4" class="wgl"></select>
+      <fieldset class="wgf"><legend>Instructions:</legend>
+        <div data-instr style="background:#fff;padding:4px 6px;border:1px solid #aaa;min-height:38px;line-height:1.5"></div></fieldset>
+      <div style="display:flex;gap:8px;justify-content:center">
+        <button class="wgb" data-create>Create Text</button>
+        <button class="wgb" data-tx disabled>Transmit (IPAWS/EAS)</button>
+        <button class="wgb" data-restart>Restart</button>
+        <button class="wgb" data-close>Close</button></div>
+      <textarea class="wgtxt2" data-txt readonly></textarea>
+      <div data-msg style="font-weight:600;min-height:16px"></div>
+    </div>
+    <div class="mp"><div class="map" data-m></div>
+      <div class="lbl">WarnGen Polygon Editor — click the radar to place vertices</div></div></div>`;
+  const $$ = s => d.querySelector(s);
+  const R = name => [...d.querySelectorAll(`input[name=${name}]`)];
+  const wg = S.wg;
+  const msg = t => { const el = $$('[data-msg]'); if (el) el.textContent = t; };
+  const fill = () => {
+    R('pt').forEach(r => r.checked = r.value === wg.prod);
+    R('tt').forEach(r => r.checked = r.value === wg.track);
+    R('ed').forEach(r => r.checked = r.value === wg.edit);
+    if ($$('[data-sws]')) $$('[data-sws]').value = wg.sws;
+    if ($$('[data-oth]')) $$('[data-oth]').value = wg.other;
+    $$('[data-dur]').value = String(wg.dur);
+    $$('[data-t0]').value = timeStr(S.m);
+    $$('[data-t1]').value = timeStr(S.m + wg.dur);
+    $$('[data-basis]').innerHTML = '<option disabled>*********** BASIS FOR WARNING (CHOOSE 1) ***********</option>'
+      + WG_BASIS.map((b, i) => `<option value="${i}" ${i === wg.basis ? 'selected' : ''}>${b}</option>`).join('');
+    $$('[data-threat]').innerHTML = '<option disabled>******* THREAT (CHOOSE UP TO 1 EACH WIND/HAIL) *******</option>'
+      + threatList().map((t, i) => `<option value="${i}" ${i === wg.threat ? 'selected' : ''}>${t}</option>`).join('');
+    $$('[data-instr]').innerHTML = wg.edit === 'track'
+      ? 'Adjust Track in any Frame<br>Click the map to place motion points'
+      : wg.edit === 'box' ? 'Adjust box around Warning Area<br>Click the map to place box points'
+      : 'Adjust Centroid in any Frame<br>Adjust box around Warning Area';
+    $$('[data-rwarn]').disabled = !S.warnings.length;
+    $$('[data-tx]').disabled = !wg.ready;
+    $$('[data-txt]').value = wg.text;
+  };
+  // Map
+  const b = mkBase();
+  const m = L.map($$('[data-m]'), { center: [35.4676, -97.5164], zoom: 8, layers: [Object.values(b)[0]] });
+  const bounds = [[DOM.S, DOM.W], [DOM.N, DOM.E]];
+  LYR.refW = L.imageOverlay(curFrame().refl, bounds, { opacity: S.op }).addTo(m);
+  LYR.ringW = L.layerGroup().addTo(m);
+  LYR.draftW = L.layerGroup().addTo(m);
+  LYR.warnW = L.layerGroup().addTo(m);
+  drawRings(LYR.ringW);
+  M.wg = m;
+  m.on('click', e => {
+    const pt = [+e.latlng.lat.toFixed(4), +e.latlng.lng.toFixed(4)];
+    if (wg.edit === 'track') wg.trackPts.push(pt);
+    else S.draft.pts.push(pt);
+    wg.ready = false; wg.text = '';
+    drawDraft(); fill();
+  });
+  // Controls
+  R('pt').forEach(r => r.onchange = () => {
+    wg.prod = r.value; wg.threat = 0; wg.basis = 0; wg.ready = false; wg.text = '';
+    drawDraft(); fill(); msg('');
+  });
+  R('tt').forEach(r => r.onchange = () => { wg.track = r.value; });
+  R('ed').forEach(r => r.onchange = () => { wg.edit = r.value; fill(); });
+  if ($$('[data-sws]')) $$('[data-sws]').onchange = e => { wg.sws = e.target.value; };
+  if ($$('[data-oth]')) $$('[data-oth]').onchange = e => { wg.other = e.target.value; };
+  $$('[data-dur]').onchange = e => { wg.dur = +e.target.value; wg.ready = false; wg.text = ''; fill(); };
+  $$('[data-basis]').onchange = e => { wg.basis = +e.target.value; wg.ready = false; fill(); };
+  $$('[data-threat]').onchange = e => { wg.threat = +e.target.value; wg.ready = false; fill(); };
+  $$('[data-vis]').onchange = e => { wg.visible = e.target.checked; renderWarnings(); };
+  $$('[data-rwarn]').onclick = () => {
+    const last = S.warnings[S.warnings.length - 1];
+    if (!last) return;
+    S.draft.pts = last.coords.map(c => c.slice());
+    drawDraft(); fill(); msg('Redrew box from warned area #' + last.n + '. Adjust, then Create Text.');
+  };
+  $$('[data-create]').onclick = () => createText(msg);
+  $$('[data-tx]').onclick = () => transmit(msg);
+  $$('[data-restart]').onclick = () => {
+    Object.assign(wg, wgDefaults());
+    S.draft.pts = [];
+    drawDraft(); fill(); msg('Restarted.');
+  };
+  $$('[data-close]').onclick = () => closeTab('warngen');
+  drawDraft(); renderWarnings(); fill();
+}
+function paintWG() {
+  if (!LYR.refW) return;
+  LYR.refW.setUrl(curFrame().refl);
+  LYR.refW.setOpacity(S.op);
+}
+function drawDraft() {
+  if (!LYR.draftW) return;
+  LYR.draftW.clearLayers();
+  const col = S.wg.prod === 'TOR' || S.wg.prod === 'QLCS' ? '#ff2a2a' : '#ffaa00';
+  const pts = S.draft.pts;
+  pts.forEach(p => L.circleMarker(p, { radius: 5, color: '#58a6ff', fillOpacity: 1 }).addTo(LYR.draftW));
+  if (pts.length >= 3) L.polygon(pts, { color: col, weight: 2, fillOpacity: 0.25 }).addTo(LYR.draftW);
+  else if (pts.length === 2) L.polyline(pts, { color: col }).addTo(LYR.draftW);
+  if (S.wg.trackPts.length >= 2) L.polyline(S.wg.trackPts, { color: '#f2cc60', dashArray: '6 4', weight: 2 }).addTo(LYR.draftW);
+}
+// Builds the bulletin text for the chosen product.
+function createText(msg) {
+  const wg = S.wg;
+  if (isWarnProd(wg.prod) && S.draft.pts.length < 3) {
+    msg('⚠ Draw at least 3 box points on the map first.');
+    return;
+  }
+  const T2 = { SVR: 'SEVERE THUNDERSTORM WARNING', TOR: 'TORNADO WARNING', QLCS: 'TORNADO WARNING',
+    SVS: 'SEVERE WEATHER STATEMENT', SWS: 'IMPACT SPECIAL WEATHER STATEMENT', OTH: wg.other.toUpperCase() }[wg.prod];
+  const code = { SVR: 'SVROUN', TOR: 'TORUOU', QLCS: 'TORUOU', SVS: 'SVSOUN', SWS: 'SPSOUN', OTH: 'SPSOUN' }[wg.prod];
+  const end = hhmm(S.m + wg.dur).replace(':', '');
+  const lines = [`WUUS54 KOUN ${utcNow().replace(':', '')}`, code, '', 'BULLETIN - EAS ACTIVATION REQUESTED', T2,
+    'NATIONAL WEATHER SERVICE NORMAN OK', utcNow(), ''];
+  if (isWarnProd(wg.prod)) {
+    lines.push(`THE NATIONAL WEATHER SERVICE IN NORMAN HAS ISSUED A ${T2} FOR THE WARNED AREA.`, '');
+    lines.push(`* BASIS...${WG_BASIS[wg.basis].toUpperCase()}.`);
+    lines.push(`* UNTIL ${end}.`);
+    if (wg.prod === 'QLCS') lines.push('* THIS IS A QUASI-LINEAR CONVECTIVE SYSTEM (QLCS) TORNADO WARNING.');
+    lines.push(`* HAZARD...${(threatList()[wg.threat] || '').toUpperCase()}.`);
+    lines.push('* IMPACT...SEEK SHELTER IMMEDIATELY.', '');
+    lines.push('LAT...LON ' + S.draft.pts.map(c => `${Math.round(c[0] * 100)} ${Math.round(Math.abs(c[1]) * 100)}`).join(' '));
+  } else {
+    lines.push(`* ${T2} IN EFFECT. TRAINING PRODUCT (NOT SCORED).`, `* SUBJECT...${(wg.prod === 'OTH' ? wg.other : WG_PRODS.find(x => x[0] === wg.prod)[1])}`);
+    if (wg.prod === 'SWS') lines.push(`* ACTION...${wg.sws}`);
+  }
+  wg.text = lines.join('\n');
+  wg.ready = true;
+  msg('Text created. Review it, then Transmit.');
+  PANEL.warngen && PANEL.warngen.querySelector('[data-txt]') && (PANEL.warngen.querySelector('[data-txt]').value = wg.text);
+  PANEL.warngen && PANEL.warngen.querySelector('[data-tx]') && (PANEL.warngen.querySelector('[data-tx]').disabled = false);
+}
+// Issues the product. Warnings are checked against storms inside the box at this moment.
+function transmit(msg) {
+  const wg = S.wg;
+  if (!wg.ready) return;
+  if (isWarnProd(wg.prod)) {
+    const pts = S.draft.pts.slice();
+    const hits = STORMS.filter(s => { const p = stormPos(s, S.m); return inPoly(p.lat, p.lng, pts); }).map(s => s.id);
+    const w = { n: S.warnings.length + 1, t: S.m, type: wg.prod === 'SVR' ? 'SVR' : 'TOR', qlcs: wg.prod === 'QLCS',
+      basis: WG_BASIS[wg.basis], dur: wg.dur, threat: threatList()[wg.threat] || '', coords: pts, hits, bulletin: wg.text };
+    S.warnings.push(w);
+    const v = verify(w);
+    addChat(`[IPAWS / EAS ALERT] Issued ${w.qlcs ? 'TOR (QLCS)' : w.type} Warning #${w.n} (${w.basis})`);
+    addChat(`[Verification] ${v.msg} (${v.d >= 0 ? '+' : ''}${v.d})`);
+    S.draft.pts = [];
+    renderWarnings(); updateBar();
+    msg((v.ok ? '✅ ' : '⚠ ') + v.msg + ` (${v.d >= 0 ? '+' : ''}${v.d} pts)`);
+  } else {
+    const label = wg.prod === 'OTH' ? wg.other : WG_PRODS.find(x => x[0] === wg.prod)[1];
+    addChat(`[EAS] Transmitted ${label} (training product, not scored)`);
+    msg('✅ Product transmitted (not scored).');
+  }
+  wg.ready = false; wg.text = '';
+  drawDraft();
+  if (PANEL.warngen) {
+    PANEL.warngen.querySelector('[data-txt]').value = '';
+    PANEL.warngen.querySelector('[data-tx]').disabled = true;
+    PANEL.warngen.querySelector('[data-rwarn]').disabled = !S.warnings.length;
+  }
+}
+
+// ===== Tab 4: NWSChat =====
+function initChat(d) {
+  d.innerHTML = `<div class="bar" style="color:#58a6ff;font-weight:700">#nws-severe-ops — NWSChat Live Coordination · Emergency Managers, Media, Spotter Coordinators</div>
+    <div class="log" data-clg></div>
+    <div class="bar" style="flex-wrap:nowrap">
+      <input type="text" data-cin placeholder="Send coordination update to EM / Media...">
+      <button class="b" data-csend>Send</button>
+    </div>`;
+  const input = d.querySelector('[data-cin]');
+  const send = () => {
+    const v = input.value.trim();
+    if (v) { addChat(`[NWS Lead Forecaster] ${esc(v)}`); input.value = ''; }
+  };
+  d.querySelector('[data-csend]').onclick = send;
+  input.onkeydown = e => { if (e.key === 'Enter') send(); };
+  renderChat();
+}
+function addChat(msg) {
+  S.chat.push(`<b>[${utcNow()}]</b> ${msg}`);
+  if (S.chat.length > 200) S.chat.shift();
+  renderChat();
+}
+function renderChat() {
+  const c = PANEL.chat && PANEL.chat.querySelector('[data-clg]');
+  if (!c) return;
+  c.innerHTML = S.chat.map(m => `<div>${m}</div>`).join('');
+  c.scrollTop = c.scrollHeight;
+}
+
+// ===== Scoring =====
+// One warning's verdict, checked against the storms inside its polygon when it was issued.
+function verify(w) {
+  const hasT = w.hits.some(id => typeOf(id) === 'TOR'), hasS = w.hits.some(id => typeOf(id) === 'SVR');
+  if (w.type === 'TOR') {
+    if (hasT) return { d: 5, ok: true, msg: 'Tornado verified inside polygon' };
+    if (hasS) return { d: -5, ok: false, msg: 'Wind/hail storm only — tornado warning overstated' };
+    return { d: -15, ok: false, msg: 'No tornado inside polygon — FALSE ALARM' };
+  }
+  if (hasS) return { d: 5, ok: true, msg: 'Severe threat verified inside polygon' };
+  if (hasT) return { d: -5, ok: false, msg: 'Tornadic storm only — severe warning understated' };
+  return { d: -10, ok: false, msg: 'No severe storm inside polygon — FALSE ALARM' };
+}
+// Full evaluation: starts at 50, adds per-warning verdicts, then per-storm coverage against the hidden truth.
+function evaluate() {
+  const lines = [];
+  let sum = 0;
+  S.warnings.forEach(w => {
+    const v = verify(w);
+    sum += v.d;
+    lines.push({ d: v.d, txt: `Warning #${w.n} ${w.type} @ ${hhmm(w.t)}: ${v.msg}` });
+  });
+  STORMS.forEach(s => {
+    const ws = S.warnings.filter(w => w.hits.includes(s.id));
+    const hasT = ws.some(w => w.type === 'TOR'), hasS = ws.some(w => w.type === 'SVR');
+    let d, msg;
+    if (s.type === 'TOR') {
+      if (hasT) { d = 30; msg = 'Tornado warned with TOR'; }
+      else if (hasS) { d = -5; msg = 'Tornado under-warned as SVR'; }
+      else { d = -25; msg = 'Tornado MISSED'; }
+    } else if (s.type === 'SVR') {
+      if (hasS) { d = 20; msg = 'Severe storm warned with SVR'; }
+      else if (hasT) { d = -5; msg = 'Wind storm over-warned as TOR'; }
+      else { d = -15; msg = 'Severe storm MISSED'; }
+    } else {
+      if (ws.length) { d = -20; msg = 'False alarm: warned a non-severe cell'; }
+      else { d = 5; msg = 'Correctly not warned'; }
+    }
+    sum += d;
+    lines.push({ d, txt: `${s.name} (${s.type}): ${msg}` });
+  });
+  const total = Math.max(0, Math.min(100, 50 + sum));
+  const grade = total >= 90 ? 'A' : total >= 80 ? 'B' : total >= 70 ? 'C' : total >= 60 ? 'D' : 'F';
+  return { total, grade, lines, warnings: S.warnings.length };
+}
+function calcScore() {
+  const ev = evaluate();
+  const hist = JSON.parse(localStorage.getItem('nwsScores') || '[]');
+  hist.unshift({ when: new Date().toISOString().slice(0, 16).replace('T', ' '), score: ev.total, grade: ev.grade, warnings: ev.warnings });
+  localStorage.setItem('nwsScores', JSON.stringify(hist.slice(0, 50)));
+  showDlg('AWIPS Training Evaluation — Performance Scorecard', `
+    <h2 style="margin-bottom:6px">Scenario Score: ${ev.total} / 100 (Grade ${ev.grade})</h2>
+    <p><b>Warnings issued:</b> ${ev.warnings} · <b>Spotter reports reviewed:</b> ${S.reports.length}</p>
+    <p style="margin-top:6px"><b>Breakdown (starts at 50):</b></p>
+    <div style="max-height:260px;overflow:auto;border:1px solid #ccc;background:#fff;padding:6px">
+      ${ev.lines.map(l => `<div style="color:${l.d >= 0 ? '#1a7f37' : '#cf222e'}">${l.d >= 0 ? '+' : ''}${l.d} — ${esc(l.txt)}</div>`).join('') || '<div>No warnings or storms evaluated.</div>'}
+    </div>
+    <div class="row" style="margin-top:12px"><button class="b" onclick="location.reload()">Restart Simulation</button></div>`);
+}
+function showDlg(title, html) {
+  $('#dt').textContent = title;
+  $('#db').innerHTML = html;
+  $('#dlg').classList.remove('hid');
+}
+
+// ===== Notepad =====
+function buildNotepad(bd, arg) {
+  bd.innerHTML = `<div class="app">
+    <div class="bar"><input type="text" data-name style="max-width:220px" value="SOP_Manuals.txt">
+      <button class="b" data-save>💾 Save</button><button class="b g" data-new>New</button>
+      <select data-open><option value="">Open saved…</option></select>
+      <span class="warn hid" data-ro style="font-size:11px">🔒 READ-ONLY</span></div>
+    <textarea spellcheck="false" style="flex:1;min-height:0;width:100%;background:#fff;color:#111;border:0;padding:10px;font:13px Consolas,monospace;resize:none;outline:none"></textarea>
+    <div class="bar"><span class="tag" data-stat style="flex:1"></span></div></div>`;
+  const nm = bd.querySelector('[data-name]'), ta = bd.querySelector('textarea'), sel = bd.querySelector('[data-open]');
+  const saveB = bd.querySelector('[data-save]'), newB = bd.querySelector('[data-new]');
+  const roTag = bd.querySelector('[data-ro]'), stat = bd.querySelector('[data-stat]');
+  const docs = () => JSON.parse(localStorage.getItem('nwsDocs') || '{}');
+  const refresh = () => {
+    sel.innerHTML = '<option value="">Open saved…</option>' + Object.keys(docs()).map(k => `<option>${esc(k)}</option>`).join('');
+  };
+  const stats = () => {
+    const t = ta.value, w = t.trim() ? t.trim().split(/\s+/).length : 0;
+    stat.textContent = `${w} words · ${t.length} characters · ${t.split('\n').length} lines`;
+  };
+  const setRO = on => {
+    ta.readOnly = on; nm.readOnly = on; saveB.disabled = on; newB.disabled = on;
+    saveB.classList.toggle('g', on); roTag.classList.toggle('hid', !on);
+  };
+  const load = (name, text, ro) => { nm.value = name; ta.value = text; setRO(!!ro); stats(); };
+  ta.oninput = stats;
+  saveB.onclick = () => {
+    if (ta.readOnly) return;
+    const d = docs(); d[nm.value || 'Untitled.txt'] = ta.value;
+    localStorage.setItem('nwsDocs', JSON.stringify(d)); refresh();
+    stat.textContent = '✅ Saved to C:\\AWIPS\\FileManager\\Website_Files\\Notes · ' + stat.textContent;
+  };
+  newB.onclick = () => load('Untitled.txt', '', false);
+  sel.onchange = () => { if (sel.value) load(sel.value, docs()[sel.value], false); };
+  refresh();
+  load('SOP_Manuals.txt', NOTE, false);
+  if (arg) load(arg.name, arg.text, arg.ro);
+  return { api: { open: a => load(a.name, a.text, a.ro) } };
+}
+
+// ===== Calculator =====
+function buildCalc(bd) {
+  bd.style.background = '#f0f0f0';
+  bd.style.color = '#111';
+  const KEYS = ['C', '(', ')', '/', '7', '8', '9', '*', '4', '5', '6', '-', '1', '2', '3', '+', '0', '.', '='];
+  bd.innerHTML = `<div style="padding:10px;height:100%;display:flex;flex-direction:column;gap:8px">
+    <div data-d style="background:#fff;border:1px solid #999;text-align:right;font:22px Consolas,monospace;padding:8px;min-height:46px">0</div>
+    <div class="calc">${KEYS.map(k => `<button data-k="${k}" class="${'/*-+='.includes(k) ? 'op' : ''}">${k}</button>`).join('')}</div>
+  </div>`;
+  let ex = '';
+  const dv = bd.querySelector('[data-d]');
+  const press = k => {
+    if (k === 'C') ex = '';
+    else if (k === '=') {
+      try { ex = String(Function('"use strict";return (' + (ex.replace(/[^0-9+\-*\/.() ]/g, '') || '0') + ')')()); }
+      catch (e) { ex = 'Error'; }
+    } else ex = (ex === 'Error' ? '' : ex) + k;
+    dv.textContent = ex || '0';
+  };
+  bd.querySelectorAll('[data-k]').forEach(b => b.onclick = () => press(b.dataset.k));
+}
+
+// ===== Observations (simulated) =====
+function buildObs(bd) {
+  const ST = [['KOUN', 'Norman, OK'], ['KOKC', 'Oklahoma City'], ['KTIK', 'Tinker AFB'], ['KEND', 'Enid, OK'], ['KLAW', 'Lawton, OK'], ['KCSM', 'Clinton-Sherman']];
+  const rows = () => ST.map(([id, n]) => {
+    const t = (60 + Math.random() * 25) | 0, d = (t - (8 + Math.random() * 12)) | 0;
+    const w = (Math.random() * 30) | 0, g = w + ((Math.random() * 20) | 0);
+    const p = (29.7 + Math.random() * 0.6).toFixed(2);
+    return `<tr><td><b>${id}</b></td><td>${n}</td><td>${t}°F</td><td>${d}°F</td>
+      <td>${(Math.random() * 360) | 0}° @ ${w} kt</td><td>${g > w + 5 ? 'G' + g : '—'}</td><td>${p} in</td></tr>`;
+  }).join('');
+  bd.innerHTML = `<div class="app">
+    <div class="bar"><b style="color:#58a6ff">Surface Observations — Central Oklahoma</b>
+      <span style="flex:1"></span><span class="tag">SIMULATED TRAINING DATA</span>
+      <button class="b" data-rf>⟳ Refresh</button></div>
+    <div class="scroll"><table><thead><tr><th>Station</th><th>Site</th><th>Temp</th><th>Dewpt</th><th>Wind</th><th>Gust</th><th>Altimeter</th></tr></thead>
+      <tbody data-tb></tbody></table></div></div>`;
+  const draw = () => { bd.querySelector('[data-tb]').innerHTML = rows(); };
+  draw();
+  bd.querySelector('[data-rf]').onclick = draw;
+}
+
+// ===== File Manager (read-only) =====
+const ROOT = 'C:\\AWIPS\\FileManager';
+// ===== Website files =====
+// ADD YOUR OWN FILES HERE. Each entry becomes a read-only file in
+// C:\AWIPS\FileManager\Website_Files. Use "/" for subfolders, e.g. "Storm_PDS" or "Storm_PDS/Oklahoma".
+const MY_FILES = [
+  { folder: 'Storm_PDS', name: 'PDS_TOR_Watch_Example.txt',
+    text: 'PARTICULARLY DANGEROUS SITUATION (EXAMPLE)\nReplace this text with your own storm PDS product.' }
+];
+const WEB_ROOT = ROOT + '\\Website_Files';
+// Everything inside Website_Files: saved Notes, Sticky Notes, and MY_FILES.
+function websiteEntries() {
+  const notes = JSON.parse(localStorage.getItem('nwsDocs') || '{}');
+  const stickies = JSON.parse(localStorage.getItem('nwsStickies') || '[]');
+  const out = [];
+  Object.keys(notes).forEach(n => out.push({ dir: 'Notes', name: n, text: notes[n] }));
+  stickies.forEach((st, i) => out.push({ dir: 'Sticky_Notes', name: 'Sticky_' + (i + 1) + '.txt', text: st.t || '' }));
+  MY_FILES.forEach(f => out.push({ dir: f.folder, name: f.name, text: f.text }));
+  return out;
+}
+// Lists folders and files directly inside a Website_Files folder (rel = "" for the top level, or "Storm_PDS/Oklahoma").
+function webChildren(rel) {
+  const seen = new Set(), items = [];
+  websiteEntries().forEach(e => {
+    if (e.dir === rel) items.push(['file', e.name]);
+    else if (rel === '' ? e.dir !== '' : e.dir.startsWith(rel + '/')) {
+      const next = (rel === '' ? e.dir : e.dir.slice(rel.length + 1)).split('/')[0];
+      if (next && !seen.has(next)) { seen.add(next); items.push(['folder', next]); }
+    }
+  });
+  return items;
+}
+function getFS(p) {
+  if (p === WEB_ROOT || p.startsWith(WEB_ROOT + '\\')) {
+    const rel = p === WEB_ROOT ? '' : p.slice(WEB_ROOT.length + 1).replace(/\\/g, '/');
+    return webChildren(rel);
+  }
+  const map = {
+    [ROOT]: [['folder', 'Training'], ['folder', 'SOP_Manuals'], ['folder', 'Scenarios'], ['folder', 'Archive_2026'], ['folder', 'Website_Files'],
+             ['file', 'WarnGen_Template.txt'], ['file', 'Readme.txt'], ['file', 'Scorecard_History.txt']],
+    [ROOT + '\\Training']: TRAINING.files.map(f => ['file', f.name]),
+    [ROOT + '\\SOP_Manuals']: [['file', 'Warning_Ops_Reference.txt'], ['file', 'EAS_Activation.txt']],
+    [ROOT + '\\Scenarios']: [['file', 'OKC_Supercell_Drill.txt'], ['file', 'Bow_Echo_Drill.txt']],
+    [ROOT + '\\Archive_2026']: [['file', 'Scorecard_Nov.txt']],
+  };
+  return map[p] || [];
+}
+function fileText(folder, name) {
+  if (name === 'Scorecard_History.txt') {
+    const h = JSON.parse(localStorage.getItem('nwsScores') || '[]');
+    return 'TRAINING SCORECARD HISTORY (read-only export)\n\n' +
+      (h.map(r => `${r.when} UTC  score ${r.score}  grade ${r.grade}  warnings ${r.warnings}`).join('\n') || 'No scenarios scored yet.');
+  }
+  if (folder.startsWith(WEB_ROOT)) {
+    const rel = folder === WEB_ROOT ? '' : folder.slice(WEB_ROOT.length + 1).replace(/\\/g, '/');
+    const hit = websiteEntries().find(e => e.dir === rel && e.name === name);
+    return hit ? hit.text : '';
+  }
+  if (folder === ROOT + '\\Training') return TRAINING.texts[name] || (TRAINING.error ? '' : 'Loading...');
+  return FILE_TXT[name] || '';
+}
+function buildExplorer(bd) {
+  let path = ROOT + '\\Training', cur = [], sel = null;
+  bd.innerHTML = `<div class="app">
+    <div class="bar"><button class="b g" data-up>⬆ Up</button><button class="b g" data-rf>⟳ Refresh</button>
+      <input type="text" data-q placeholder="Search this folder…" style="max-width:180px">
+      <select data-so><option value="name">Sort: Name</option><option value="type">Sort: Type</option></select>
+      <span class="warn" style="font-size:11px">🔒 READ-ONLY FOLDER</span></div>
+    <div class="bar" style="padding:4px 10px"><span class="tag" data-path style="flex:1"></span></div>
+    <div style="display:flex;flex:1;min-height:0">
+      <div class="scroll" data-grid style="display:grid;grid-template-columns:repeat(auto-fill,110px);gap:8px;padding:12px;align-content:start;flex:1"></div>
+      <div style="width:260px;border-left:1px solid #2b3544;display:flex;flex-direction:column;padding:10px;gap:6px;background:#161d27">
+        <b data-pn style="color:#58a6ff">Nothing selected</b><span class="tag" data-pi></span>
+        <textarea data-pv readonly style="flex:1;min-height:120px;background:#0d1117;color:#7ee787;border:1px solid #3c4b61;font:11px Consolas,monospace;resize:none;padding:6px"></textarea>
+        <button class="b" data-op disabled>Open (read-only)</button>
+      </div></div>
+    <div class="bar"><span class="tag" data-st style="flex:1"></span></div></div>`;
+  const qs = s => bd.querySelector(s);
+  const list = () => {
+    const term = qs('[data-q]').value.trim().toLowerCase(), so = qs('[data-so]').value;
+    let items = getFS(path).map(([t, n]) => ({ t, n }));
+    if (term) items = items.filter(x => x.n.toLowerCase().includes(term));
+    items.sort((a, b) => so === 'type' ? (a.t.localeCompare(b.t) || a.n.localeCompare(b.n)) : a.n.localeCompare(b.n));
+    return items;
+  };
+  const preview = it => {
+    if (!it) { qs('[data-pn]').textContent = 'Nothing selected'; qs('[data-pi]').textContent = ''; qs('[data-pv]').value = ''; qs('[data-op]').disabled = true; return; }
+    qs('[data-pn]').textContent = it.n;
+    if (it.t === 'folder') {
+      qs('[data-pi]').textContent = 'Folder · ' + getFS(path + '\\' + it.n).length + ' items';
+      qs('[data-pv]').value = '';
+    } else {
+      const txt = trainingType(path, it.n) === 'pdf' ? 'PDF document.' + '\n' + 'Click the button to open it in a new browser tab.' : fileText(path, it.n);
+      qs('[data-pi]').textContent = `File · ${txt.length} characters`;
+      qs('[data-pv]').value = txt;
+    }
+    qs('[data-op]').disabled = false;
+    qs('[data-op]').textContent = it.t === 'folder' ? 'Open folder' : (trainingType(path, it.n) === 'pdf' ? 'Open PDF' : 'Open (read-only)');
+  };
+  const open = it => {
+    if (!it) return;
+    if (it.t === 'folder') { path = path + '\\' + it.n; sel = null; draw(); }
+    else if (trainingType(path, it.n) === 'pdf') openApp('pdf', { name: it.n, url: trainingUrl(it.n) });
+    else openApp('notepad', { name: it.n, text: fileText(path, it.n), ro: true });
+  };
+  const draw = () => {
+    qs('[data-path]').textContent = path;
+    cur = list();
+    const g = qs('[data-grid]');
+    g.innerHTML = cur.map((x, k) => `<div class="ico${sel && sel.n === x.n && sel.t === x.t ? ' sel' : ''}" data-k="${k}" style="color:#e6edf3;text-shadow:none">
+      <i>${x.t === 'folder' ? '📁' : '📄'}</i><span>${esc(x.n)}</span></div>`).join('')
+      || '<div style="color:#9fb0c7;padding:10px">No items match.</div>';
+    g.querySelectorAll('[data-k]').forEach(el => {
+      el.onclick = () => { sel = cur[+el.dataset.k]; draw(); preview(sel); };
+      el.ondblclick = () => open(cur[+el.dataset.k]);
+    });
+    qs('[data-st]').textContent = (TRAINING.error && path === ROOT + '\\Training' ? '⚠ Training files did not load. Open the site from your web host, not from the computer. ' : '') + `${cur.length} item(s) · Read-only`;
+    preview(sel);
+  };
+  qs('[data-up]').onclick = () => { const i = path.lastIndexOf('\\'); if (i > ROOT.length - 1 && path.length > ROOT.length) { path = path.slice(0, i); sel = null; draw(); } };
+  qs('[data-rf]').onclick = () => loadTraining().then(draw);
+  qs('[data-q]').oninput = draw;
+  qs('[data-so]').onchange = draw;
+  qs('[data-op]').onclick = () => open(sel);
+  draw();
+  TRAINING.ready && TRAINING.ready.then(draw);
+}
+
+// ===== Paint =====
+function buildPaint(bd) {
+  bd.innerHTML = `<div class="app">
+    <div class="bar"><span>Color</span><input type="color" data-c value="#2f81f7" style="width:44px;height:28px;padding:0">
+      <span>Size</span><input type="range" data-s min="1" max="30" value="4" style="width:110px">
+      <button class="b g" data-u>↶ Undo</button><button class="b g" data-cl>Clear</button>
+      <button class="b" data-sv>💾 Save PNG</button></div>
+    <div class="scroll" style="background:#333;padding:10px">
+      <canvas data-cv width="900" height="560" style="background:#fff;display:block;cursor:crosshair"></canvas></div></div>`;
+  const cv = bd.querySelector('[data-cv]'), cx = cv.getContext('2d');
+  const snaps = [];
+  let down = false, last = null;
+  const snap = () => { snaps.push(cv.toDataURL()); if (snaps.length > 20) snaps.shift(); };
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  cv.onpointerdown = e => { snap(); down = true; last = pos(e); cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = e => {
+    if (!down) return;
+    const p = pos(e);
+    cx.strokeStyle = bd.querySelector('[data-c]').value;
+    cx.lineWidth = +bd.querySelector('[data-s]').value;
+    cx.lineCap = 'round';
+    cx.beginPath(); cx.moveTo(last[0], last[1]); cx.lineTo(p[0], p[1]); cx.stroke();
+    last = p;
+  };
+  cv.onpointerup = cv.onpointercancel = () => { down = false; };
+  bd.querySelector('[data-u]').onclick = () => {
+    const src = snaps.pop(); if (!src) return;
+    const img = new Image();
+    img.onload = () => { cx.clearRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0); };
+    img.src = src;
+  };
+  bd.querySelector('[data-cl]').onclick = () => { snap(); cx.clearRect(0, 0, cv.width, cv.height); };
+  bd.querySelector('[data-sv]').onclick = () => {
+    const a = document.createElement('a');
+    a.href = cv.toDataURL('image/png'); a.download = 'paint.png'; a.click();
+  };
+}
+
+// ===== Clock & Stopwatch =====
+function buildClock(bd) {
+  bd.innerHTML = `<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#1b232e">
+    <div data-lt style="font:300 44px 'Segoe UI',sans-serif"></div>
+    <div data-ld style="color:#9fb0c7"></div>
+    <div data-ut style="font:13px Consolas,monospace;color:#7ee787"></div>
+    <hr style="width:80%;border:0;border-top:1px solid #2b3544;margin:8px 0">
+    <div data-sw style="font:24px Consolas,monospace">00:00.00</div>
+    <div class="row"><button class="b" data-sg>Start</button><button class="b g" data-sr>Reset</button></div></div>`;
+  let run = false, base = 0, acc = 0;
+  const fmt = ms => {
+    const c = Math.floor(ms / 10) % 100, s = Math.floor(ms / 1000) % 60, mi = Math.floor(ms / 60000);
+    return String(mi).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + String(c).padStart(2, '0');
+  };
+  const tick = () => {
+    const n = new Date();
+    bd.querySelector('[data-lt]').textContent = n.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    bd.querySelector('[data-ld]').textContent = n.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    bd.querySelector('[data-ut]').textContent = 'UTC ' + n.toISOString().slice(11, 19);
+    bd.querySelector('[data-sw]').textContent = fmt(acc + (run ? Date.now() - base : 0));
+  };
+  const iv = setInterval(tick, 100);
+  tick();
+  const sg = bd.querySelector('[data-sg]');
+  sg.onclick = () => {
+    if (run) { acc += Date.now() - base; run = false; sg.textContent = 'Start'; }
+    else { base = Date.now(); run = true; sg.textContent = 'Stop'; }
+  };
+  bd.querySelector('[data-sr]').onclick = () => { acc = 0; run = false; sg.textContent = 'Start'; tick(); };
+  return { stop: () => clearInterval(iv) };
+}
+
+// ===== Calendar =====
+function buildCalendar(bd) {
+  const now = new Date();
+  let y = now.getFullYear(), mo = now.getMonth();
+  bd.innerHTML = `<div class="app" style="padding:10px;gap:8px">
+    <div class="row" style="align-items:center"><button class="b g" data-p>◀</button>
+      <b style="flex:1;text-align:center;font-size:14px" data-t></b><button class="b g" data-n>▶</button></div>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;color:#9fb0c7;font-weight:700">
+      <div>Su</div><div>Mo</div><div>Tu</div><div>We</div><div>Th</div><div>Fr</div><div>Sa</div></div>
+    <div data-g style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;flex:1"></div></div>`;
+  const draw = () => {
+    bd.querySelector('[data-t]').textContent = new Date(y, mo, 1).toLocaleDateString([], { month: 'long', year: 'numeric' });
+    const first = new Date(y, mo, 1).getDay(), days = new Date(y, mo + 1, 0).getDate();
+    let h = '';
+    for (let i = 0; i < first; i++) h += '<div></div>';
+    for (let d = 1; d <= days; d++) {
+      const today = d === now.getDate() && mo === now.getMonth() && y === now.getFullYear();
+      h += `<div style="padding:6px 0;border-radius:4px;${today ? 'background:#2f81f7;color:#fff;font-weight:700' : ''}">${d}</div>`;
+    }
+    bd.querySelector('[data-g]').innerHTML = h;
+  };
+  bd.querySelector('[data-p]').onclick = () => { mo--; if (mo < 0) { mo = 11; y--; } draw(); };
+  bd.querySelector('[data-n]').onclick = () => { mo++; if (mo > 11) { mo = 0; y++; } draw(); };
+  draw();
+}
+
+// ===== Command Prompt =====
+function buildCmd(bd) {
+  bd.innerHTML = `<div class="cmd"><pre data-o></pre><div class="cl"><span data-pr>C:\\AWIPS\\Training&gt;</span><input data-i spellcheck="false"></div></div>`;
+  const out = bd.querySelector('[data-o]'), inp = bd.querySelector('[data-i]'), pr = bd.querySelector('[data-pr]');
+  const print = s => { out.textContent += s + '\n'; out.scrollTop = out.scrollHeight; };
+  print('Microsoft Windows [Version 10.0.19045]\n(c) NWS Training Desktop. Type HELP for commands.\n');
+  const run = raw => {
+    const [c, ...rest] = raw.trim().split(/\s+/), arg = rest.join(' ');
+    switch ((c || '').toLowerCase()) {
+      case '': break;
+      case 'help': print('Commands: help, cls, date, time, ver, echo, dir, hostname, whoami, ipconfig, tasklist, nws, exit'); break;
+      case 'cls': out.textContent = ''; break;
+      case 'date': print('The current date is: ' + new Date().toDateString()); break;
+      case 'time': print('The current time is: ' + new Date().toLocaleTimeString()); break;
+      case 'ver': print('AWIPS II Workstation [Version 2.0.0 Training]'); break;
+      case 'echo': print(arg); break;
+      case 'dir': print(' Directory of C:\\AWIPS\\Training\n' + (getFS(ROOT) || []).map(([t, n]) => (t === 'folder' ? '<DIR>      ' : '           ') + n).join('\n')); break;
+      case 'hostname': print('NWS-OUN-WS01'); break;
+      case 'whoami': print('nws\\forecaster'); break;
+      case 'ipconfig': print('Windows IP Configuration\n\n   IPv4 Address. . . . . . . . . . . : 10.44.12.87\n   Subnet Mask . . . . . . . . . . . : 255.255.255.0'); break;
+      case 'tasklist': print(Object.keys(W).map(k => PROC[k] || k + '.exe').join('\n') || 'No tasks running.'); break;
+      case 'nws': print(`Radar ${RADAR.id} · last volume scan ${S.frames.length ? curFrame().label : 'none'} · frames ${S.frames.length}/${FRAMES} · warnings ${S.warnings.length}`); break;
+      case 'exit': closeWin('cmd'); return;
+      default: print(`'${c}' is not recognized as an internal or external command.`);
+    }
+  };
+  inp.onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    const v = inp.value;
+    print(pr.textContent + v);
+    inp.value = '';
+    run(v);
+  };
+  setTimeout(() => inp.focus(), 50);
+}
+
+// ===== Task Manager =====
+function buildTaskmgr(bd) {
+  bd.innerHTML = `<div class="app">
+    <div class="bar"><b style="color:#58a6ff">Task Manager</b><span style="flex:1"></span><button class="b r" data-end>End task</button></div>
+    <div class="scroll"><table><thead><tr><th>Name</th><th>CPU</th><th>Memory</th><th>Status</th></tr></thead><tbody data-tb></tbody></table></div>
+    <div class="bar"><span class="tag" data-perf></span></div></div>`;
+  const sys = [['explorer.exe', 0.5, 38], ['dwm.exe', 1.2, 64], ['svchost.exe', 0.8, 112], ['AWIPS_Feeds.exe', 2.1, 240]].map(([n, c, m]) => ({ name: n, id: null, c, m }));
+  let sel = null, iv = null;
+  const procs = () => [
+    ...Object.keys(W).map(id => ({ name: PROC[id] || id + '.exe', id, c: +(Math.random() * 8).toFixed(1), m: 40 + ((Math.random() * 120) | 0) })),
+    ...sys
+  ];
+  const draw = () => {
+    const list = procs();
+    bd.querySelector('[data-tb]').innerHTML = list.map((p, i) => `<tr data-r="${i}" style="${sel === p.name ? 'background:#1f3b63' : ''}">
+      <td>${esc(p.name)}</td><td>${p.c.toFixed ? p.c.toFixed(1) : p.c}%</td><td>${p.m} MB</td><td>${p.id ? 'Running' : 'Background'}</td></tr>`).join('');
+    bd.querySelector('[data-tb]').querySelectorAll('tr').forEach(tr => tr.onclick = () => { sel = list[+tr.dataset.r].name; draw(); });
+    const cpu = list.reduce((a, p) => a + +p.c, 0);
+    bd.querySelector('[data-perf]').textContent = `Processes: ${list.length} · CPU ${Math.min(100, cpu).toFixed(0)}% · Memory ${list.reduce((a, p) => a + +p.m, 0)} MB`;
+  };
+  bd.querySelector('[data-end]').onclick = () => {
+    if (!sel) return;
+    const p = procs().find(x => x.name === sel);
+    if (p && p.id) closeWin(p.id);
+    else { const i = sys.findIndex(x => x.name === sel); if (i >= 0) sys.splice(i, 1); }
+    sel = null; draw();
+  };
+  draw();
+  iv = setInterval(draw, 2000);
+  return { stop: () => clearInterval(iv) };
+}
+
+// ===== Sticky Notes =====
+function buildStickies(bd) {
+  const KEY = 'nwsStickies';
+  let notes = JSON.parse(localStorage.getItem(KEY) || '[]');
+  const save = () => localStorage.setItem(KEY, JSON.stringify(notes));
+  const colors = ['#fff58a', '#bff0c5', '#ffd2cc', '#cfe3ff'];
+  bd.innerHTML = `<div class="app"><div class="bar"><button class="b" data-add>+ New Note</button></div>
+    <div class="scroll" data-g style="display:flex;flex-wrap:wrap;gap:12px;padding:12px;align-content:flex-start"></div></div>`;
+  const draw = () => {
+    const g = bd.querySelector('[data-g]');
+    g.innerHTML = notes.map((n, i) => `<div style="background:${n.c};color:#222;width:170px;height:160px;padding:8px;display:flex;flex-direction:column;box-shadow:0 3px 8px #0006">
+      <textarea data-i="${i}" style="flex:1;background:transparent;border:0;resize:none;font:13px 'Segoe Print',cursive;color:#222;outline:none">${esc(n.t)}</textarea>
+      <button class="b r" data-d="${i}" style="align-self:flex-end;padding:2px 6px;font-size:11px">Delete</button></div>`).join('')
+      || '<div style="color:#9fb0c7">No notes yet. Click + New Note.</div>';
+    g.querySelectorAll('textarea').forEach(t => t.oninput = () => { notes[+t.dataset.i].t = t.value; save(); });
+    g.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { notes.splice(+b.dataset.d, 1); save(); draw(); });
+  };
+  bd.querySelector('[data-add]').onclick = () => { notes.push({ t: '', c: colors[notes.length % colors.length] }); save(); draw(); };
+  draw();
+}
+
+// ===== Recycle Bin =====
+function buildRecycle(bd) {
+  let items = ['old_forecast_2019.txt', 'Untitled.png', 'WarnGen_draft_v1.txt', 'Scenario_backup.zip'];
+  const msg = s => { bd.querySelector('[data-msg]').textContent = s; };
+  bd.innerHTML = `<div class="app"><div class="bar"><b style="color:#58a6ff">Recycle Bin</b><span style="flex:1"></span>
+      <button class="b r" data-empty>Empty Recycle Bin</button></div>
+    <div class="scroll" data-l style="padding:10px"></div>
+    <div class="bar"><span data-msg class="tag"></span></div></div>`;
+  const draw = () => {
+    bd.querySelector('[data-l]').innerHTML = items.map((n, i) => `<div style="display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid #2b3544">
+      <span style="flex:1">📄 ${esc(n)}</span><button class="b g" data-r="${i}">Restore</button></div>`).join('')
+      || '<div style="color:#9fb0c7;padding:20px;text-align:center">Recycle Bin is empty.</div>';
+    bd.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const n = items.splice(+b.dataset.r, 1)[0]; msg('Restored ' + n + ' to C:\\AWIPS\\Training'); draw(); });
+  };
+  bd.querySelector('[data-empty]').onclick = () => { const n = items.length; items = []; msg(`Permanently deleted ${n} item(s).`); draw(); };
+  draw();
+}
+
+// ===== Control Panel =====
+function buildControl(bd) {
+  bd.innerHTML = `<div class="app" style="padding:14px;gap:10px;font-size:13px;overflow:auto">
+    <h3 style="color:#58a6ff">Control Panel</h3>
+    <label>Radar volume scan interval</label>
+    <select data-scan><option value="real">Real time — new scan every 3 minutes</option><option value="fast">Training fast — new scan every 12 seconds</option></select>
+    <label><input type="checkbox" data-rings> Show 50/100/150 km range rings and radar site</label>
+    <label>Desktop wallpaper (image URL)</label>
+    <div class="row"><input type="text" data-wall><button class="b" data-wapply>Apply</button><button class="b g" data-wreset>Default</button></div>
+    <hr style="border:0;border-top:1px solid #2b3544">
+    <div class="row"><button class="b r" data-cs>Clear score history</button><button class="b r" data-cd>Delete saved documents</button></div>
+    <div data-cmsg style="color:#7ee787"></div></div>`;
+  const msg = s => { bd.querySelector('[data-cmsg]').textContent = s; };
+  const scanSel = bd.querySelector('[data-scan]'), ring = bd.querySelector('[data-rings]'), wall = bd.querySelector('[data-wall]');
+  scanSel.value = SET.scan; ring.checked = !!SET.rings; wall.value = SET.wall;
+  scanSel.onchange = () => { SET.scan = scanSel.value; saveSet(); restartScanTimer(); msg('Scan interval updated.'); };
+  ring.onchange = () => { SET.rings = ring.checked; saveSet(); refreshRings(); };
+  bd.querySelector('[data-wapply]').onclick = () => {
+    SET.wall = wall.value.trim() || SET.wall; saveSet(); applyWall(); msg('Wallpaper applied.');
+  };
+  bd.querySelector('[data-wreset]').onclick = () => {
+    SET.wall = 'https://i.ibb.co/mVdNmysm/IMG-2950.jpg'; wall.value = SET.wall; saveSet(); applyWall(); msg('Default wallpaper restored.');
+  };
+  bd.querySelector('[data-cs]').onclick = () => { localStorage.removeItem('nwsScores'); msg('Score history cleared.'); };
+  bd.querySelector('[data-cd]').onclick = () => { localStorage.removeItem('nwsDocs'); msg('Saved documents deleted.'); };
+}
+function applyWall() { $('#desk').style.backgroundImage = `url('${SET.wall}')`; }
+
+// ===== NWS Web Links =====
+function buildBrowser(bd) {
+  const links = [
+    ['National Weather Service', 'https://www.weather.gov'],
+    ['Storm Prediction Center', 'https://www.spc.noaa.gov'],
+    ['Norman NWS Forecast Office', 'https://www.weather.gov/oun/'],
+    ['Iowa Environmental Mesonet (radar)', 'https://mesonet.agron.iastate.edu'],
+    ['National Hurricane Center', 'https://www.nhc.noaa.gov']
+  ];
+  bd.innerHTML = `<div class="app" style="padding:12px;gap:8px"><div class="bar" style="border:0;background:transparent;padding:0"><b style="color:#58a6ff">Open in a new browser tab:</b></div>
+    <div data-l style="display:flex;flex-direction:column;gap:8px"></div></div>`;
+  bd.querySelector('[data-l]').innerHTML = links.map(([n, u]) => `<button class="b" style="text-align:left;padding:9px 12px" data-u="${u}">🌐 ${esc(n)}</button>`).join('');
+  bd.querySelectorAll('[data-u]').forEach(b => b.onclick = () => window.open(b.dataset.u, '_blank', 'noopener'));
+}
+
+// ===== Training Scorecard =====
+function buildScores(bd) {
+  const draw = () => {
+    const h = JSON.parse(localStorage.getItem('nwsScores') || '[]');
+    bd.querySelector('[data-tb]').innerHTML = h.map(r => `<tr><td>${esc(r.when)} UTC</td><td><b>${r.score}</b></td><td>${esc(r.grade)}</td><td>${r.warnings}</td></tr>`).join('')
+      || '<tr><td colspan="4" style="color:#9fb0c7">No scenarios scored yet. Use "End Scenario &amp; Score" in AWIPS.</td></tr>';
+    const best = h.reduce((a, r) => Math.max(a, r.score), 0);
+    bd.querySelector('[data-best]').textContent = h.length ? `Best: ${best} · Scenarios: ${h.length}` : 'No history yet';
+  };
+  bd.innerHTML = `<div class="app"><div class="bar"><b style="color:#58a6ff">Training Scorecard — History</b><span style="flex:1"></span>
+    <span class="tag" data-best></span></div>
+    <div class="scroll"><table><thead><tr><th>Date</th><th>Score</th><th>Grade</th><th>Warnings</th></tr></thead><tbody data-tb></tbody></table></div></div>`;
+  draw();
+}
+
+// ===== Training library (served from /training on your web host) =====
+const TRAINING = { files: [], texts: {}, ready: null, error: '' };
+const trainingUrl = name => 'training/' + encodeURIComponent(name);
+function trainingType(folder, name) {
+  if (folder !== ROOT + '\\Training') return '';
+  const f = TRAINING.files.find(x => x.name === name);
+  return f ? f.type : '';
+}
+function loadTraining() {
+  // Prefer the live folder listing (index.php on the host). Fall back to files.json on plain hosting.
+  const getList = () => fetch('training/index.php', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw new Error('index.php HTTP ' + r.status); return r.json(); })
+    .catch(() => fetch('training/files.json', { cache: 'no-store' })
+      .then(r => { if (!r.ok) throw new Error('files.json HTTP ' + r.status); return r.json(); }));
+  TRAINING.ready = getList()
+    .then(j => {
+      TRAINING.files = j.files || [];
+      return Promise.all(TRAINING.files.filter(f => f.type === 'txt').map(f =>
+        fetch(trainingUrl(f.name), { cache: 'no-store' }).then(r => r.text()).then(t => { TRAINING.texts[f.name] = t; })));
+    })
+    .catch(e => { TRAINING.error = String((e && e.message) || e); });
+  return TRAINING.ready;
+}
+
+// ===== PDF Reader (renders PDFs inside a desktop window with pdf.js) =====
+let pdfJsReady = null;
+function loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve();
+  if (!pdfJsReady) pdfJsReady = new Promise((res, rej) => {
+    const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+    const sc = document.createElement('script');
+    sc.src = base + 'pdf.min.js';
+    sc.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'; res(); };
+    sc.onerror = () => rej(new Error('the PDF viewer library could not load (check internet)'));
+    document.head.appendChild(sc);
+  });
+  return pdfJsReady;
+}
+function buildPdf(bd, arg) {
+  bd.innerHTML = `<div class="app">
+    <div class="bar">
+      <button class="b g" data-prev>◀ Prev</button><span class="tag" data-pg>Page - / -</span><button class="b g" data-next>Next ▶</button>
+      <button class="b g" data-zm>−</button><span class="tag" data-zl>100%</span><button class="b g" data-zp>+</button>
+      <span style="flex:1"></span><span class="tag" data-nm></span>
+      <a class="b g" data-ext target="_blank" rel="noopener" style="text-decoration:none">Open in browser tab</a>
+    </div>
+    <div class="scroll" data-sc style="background:#525659;padding:14px;text-align:center">
+      <canvas data-cv style="background:#fff;box-shadow:0 2px 10px #000a;display:none"></canvas>
+      <div data-err style="color:#ffd2cc;padding:20px;line-height:1.6"></div>
+    </div></div>`;
+  const q = s => bd.querySelector(s);
+  let doc = null, page = 1, zoom = 1, busy = false;
+  const SCALE = 1.5;
+  const render = async () => {
+    if (!doc || busy) return;
+    busy = true;
+    try {
+      const pg = await doc.getPage(page);
+      const vp = pg.getViewport({ scale: zoom * SCALE });
+      const cv = q('[data-cv]');
+      cv.width = vp.width; cv.height = vp.height;
+      cv.style.width = (vp.width / SCALE) + 'px';
+      cv.style.display = 'block';
+      await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      q('[data-pg]').textContent = `Page ${page} / ${doc.numPages}`;
+      q('[data-zl]').textContent = Math.round(zoom * 100) + '%';
+    } catch (e) {
+      q('[data-err]').textContent = 'Could not draw this page: ' + (e.message || e);
+    }
+    busy = false;
+  };
+  const load = async a => {
+    doc = null; page = 1; zoom = 1;
+    q('[data-cv]').style.display = 'none';
+    q('[data-nm]').textContent = a.name;
+    q('[data-ext]').href = a.url;
+    q('[data-pg]').textContent = 'Loading...';
+    q('[data-err]').textContent = '';
+    try {
+      await loadPdfJs();
+      doc = await pdfjsLib.getDocument(a.url).promise;
+      await render();
+    } catch (e) {
+      q('[data-pg]').textContent = 'Page - / -';
+      q('[data-err]').textContent = 'Could not open ' + a.name + ': ' + (e.message || e) +
+        '. Make sure the site is running from your web host, then try again. You can also use "Open in browser tab".';
+    }
+  };
+  q('[data-prev]').onclick = () => { if (doc && page > 1) { page--; render(); } };
+  q('[data-next]').onclick = () => { if (doc && page < doc.numPages) { page++; render(); } };
+  q('[data-zm]').onclick = () => { if (doc && zoom > 0.5) { zoom -= 0.25; render(); } };
+  q('[data-zp]').onclick = () => { if (doc && zoom < 3) { zoom += 0.25; render(); } };
+  if (arg) load(arg);
+  else q('[data-err]').textContent = 'Open a PDF from File Manager > Training.';
+  return { api: { open: load } };
+}
+
+// ===== Warning Log =====
+function buildWarnLog(bd) {
+  bd.innerHTML = `<div class="app"><div class="bar"><b style="color:#58a6ff">Warning Log — Issued Products</b><span style="flex:1"></span><span class="tag" data-sum></span></div>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Product</th><th>Issued</th><th>Expires</th><th>Basis</th><th>Verification</th><th>Pts</th></tr></thead>
+    <tbody data-tb></tbody></table></div></div>`;
+  const draw = () => {
+    const rows = S.warnings.map(w => {
+      const v = verify(w);
+      return `<tr><td>${w.n}</td><td><span class="sev ${w.type === 'TOR' ? 'hi' : 'md'}">${w.type}</span></td><td>${hhmm(w.t)}</td><td>${hhmm(w.t + w.dur)}</td>
+        <td>${esc(w.basis)}</td><td style="color:${v.ok ? '#7ee787' : '#ff7b72'}">${esc(v.msg)}</td><td>${v.d >= 0 ? '+' : ''}${v.d}</td></tr>`;
+    }).reverse().join('');
+    bd.querySelector('[data-tb]').innerHTML = rows || '<tr><td colspan="7" style="color:#9fb0c7">No warnings issued yet.</td></tr>';
+    const ok = S.warnings.filter(w => verify(w).ok).length;
+    bd.querySelector('[data-sum]').textContent = `${S.warnings.length} issued · ${ok} verified · ${S.warnings.length - ok} false or overstated`;
+  };
+  draw();
+  const iv = setInterval(draw, 2000);
+  return { stop: () => clearInterval(iv) };
+}
+
+// ===== Storm Tracker =====
+const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+function buildTracker(bd) {
+  bd.innerHTML = `<div class="app"><div class="bar"><b style="color:#58a6ff">Storm Tracker — Motion from Radar Scans</b><span style="flex:1"></span><span class="tag" data-t></span></div>
+    <div class="scroll"><table><thead><tr><th>Storm</th><th>Position</th><th>Moving</th><th>Speed</th><th>Warned</th></tr></thead>
+    <tbody data-tb></tbody></table></div></div>`;
+  const draw = () => {
+    const kmLon = 111 * Math.cos(35.5 * Math.PI / 180);
+    bd.querySelector('[data-tb]').innerHTML = STORMS.map(s => {
+      const p = stormPos(s, S.m);
+      const dx = s.vlng * kmLon, dy = s.vlat * 111;
+      const kmh = Math.hypot(dx, dy) * 60;
+      const brg = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+      const ws = S.warnings.filter(w => inPoly(p.lat, p.lng, w.coords)).map(w => w.type);
+      return `<tr><td><b>${esc(s.name)}</b></td><td>${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}</td>
+        <td>${COMPASS[Math.round(brg / 22.5) % 16]} (${Math.round(brg)}°)</td><td>${Math.round(kmh)} km/h</td>
+        <td>${ws.length ? '<span class="sev hi">' + [...new Set(ws)].join(', ') + '</span>' : '—'}</td></tr>`;
+    }).join('');
+    bd.querySelector('[data-t]').textContent = `Scan ${hhmm(S.m)} · ${S.frames.length} frames loaded`;
+  };
+  draw();
+  const iv = setInterval(draw, 2000);
+  return { stop: () => clearInterval(iv) };
+}
+
+// ===== Desktop shell =====
+function clockTick() {
+  const n = new Date();
+  $('#clock').innerHTML = n.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '<br>' + n.toLocaleDateString([], { month: 'numeric', day: 'numeric', year: 'numeric' });
+  const u = q('[data-utc]');
+  if (u) u.textContent = 'UTC ' + n.toISOString().slice(11, 19);
+  const nx = PANEL.radar && PANEL.radar.querySelector('[data-next]');
+  if (nx && S.feed) {
+    const secs = Math.max(0, Math.round((S.nextScan - Date.now()) / 1000));
+    nx.textContent = `Next volume scan ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const ic = $('#icons');
+  ICONS.forEach(([i, n, act]) => {
+    const e = document.createElement('div');
+    e.className = 'ico';
+    e.innerHTML = `<i>${i}</i><span>${n}</span>`;
+    e.onclick = ev => {
+      ev.stopPropagation();
+      document.querySelectorAll('.ico').forEach(x => x.classList.remove('sel'));
+      e.classList.add('sel');
+    };
+    e.ondblclick = act;
+    ic.appendChild(e);
+  });
+  $('#smenu').innerHTML = ICONS.map(([i, n], k) => `<div data-k="${k}">${i} ${n.replace(/_/g, ' ')}</div>`).join('')
+    + `<hr><div data-o>🔒 Log Off</div><div data-r>🔄 Restart Simulation</div>`;
+  $('#smenu').onclick = e => {
+    const t = e.target.closest('div');
+    if (!t) return;
+    $('#smenu').classList.remove('on');
+    if (t.dataset.o) { window.NWS_logout && NWS_logout(); }
+    else if (t.dataset.r) location.reload();
+    else ICONS[t.dataset.k][2]();
+  };
+  $('#start').onclick = e => { e.stopPropagation(); $('#smenu').classList.toggle('on'); };
+  $('#desk').onclick = () => {
+    $('#smenu').classList.remove('on');
+    document.querySelectorAll('.ico').forEach(x => x.classList.remove('sel'));
+  };
+  $('#dx').onclick = () => $('#dlg').classList.add('hid');
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') $('#smenu').classList.remove('on');
+    if (e.altKey && e.key === 'F4') {
+      e.preventDefault();
+      const top = Object.entries(W)
+        .filter(([, w]) => !w.el.classList.contains('hid'))
+        .sort((a, b) => b[1].el.style.zIndex - a[1].el.style.zIndex)[0];
+      if (top) closeWin(top[0]);
+    }
+  });
+  loadTraining();
+  applyWall();
+  clockTick();
+  setInterval(clockTick, 1000);
+});
+</script>
+<script src="student-client.js"></script>
+<script src="enhancements.js"></script>
+<script src="scenarios.js"></script>
+</body>
+</html>

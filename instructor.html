@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AWIPS II — Instructor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Segoe UI',Tahoma,sans-serif;background:#0e2748;color:#fff;padding:20px}
+h1{font-weight:300;margin:0 0 4px}
+h3{margin:0 0 10px;font-weight:600;color:#9fd4ff;font-size:15px}
+.top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{background:#ffffff14;border:1px solid #ffffff26;padding:8px 14px;border-radius:6px;min-width:90px}
+.stat b{display:block;font-size:22px;font-weight:600}
+.stat span{font-size:12px;color:#c8d6ea}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.card{background:#ffffff12;border:1px solid #ffffff2a;padding:16px;border-radius:8px}
+.span2{grid-column:1/-1}
+input,select,textarea{height:34px;padding:0 9px;font-size:13px;background:#fff;color:#111;border:0;border-radius:4px;box-sizing:border-box;max-width:100%}
+textarea{height:60px;padding:8px;resize:vertical;width:100%}
+button{height:32px;padding:0 11px;margin:2px 2px 2px 0;font-size:13px;border:0;border-radius:4px;background:#fff;color:#144b96;cursor:pointer;white-space:nowrap}
+button:hover{background:#dfeaff}
+button.danger{background:#c0392b;color:#fff}button.danger:hover{background:#e74c3c}
+button.ghost{background:#ffffff1f;color:#fff}button.ghost:hover{background:#ffffff40}
+button:disabled{opacity:.5;cursor:default}
+.code{font-size:40px;letter-spacing:7px;font-weight:700;margin:4px 0 6px;font-family:Consolas,monospace}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.link{font-size:12px;word-break:break-all;color:#cfe3ff}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 6px;border-bottom:1px solid #ffffff22;text-align:left;vertical-align:middle}
+th{color:#9fd4ff;font-weight:600;font-size:12px}
+.on{color:#7ee787}.off{color:#8b9bb0}.lk{color:#ffb4a8}
+.pill{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;background:#ffffff1f}
+#err{color:#ffb4a8;min-height:20px;margin-bottom:8px}
+#ok{color:#bff0c5;min-height:18px;font-size:13px;margin-bottom:6px}
+.log{max-height:260px;overflow:auto;font-size:12px;font-family:Consolas,monospace}
+.log div{padding:4px 0;border-bottom:1px solid #ffffff1a}
+.presets button{font-size:12px}
+.muted{color:#c8d6ea;font-size:12px}
+</style></head><body>
+
+<div class="top">
+  <div><h1>Instructor</h1><div class="muted" id="meta"></div></div>
+  <div class="stats" id="stats" style="display:none">
+    <div class="stat"><b id="sTotal">0</b><span>Students</span></div>
+    <div class="stat"><b id="sOnline" class="on">0</b><span>Online</span></div>
+    <div class="stat"><b id="sLocked" class="lk">0</b><span>Locked</span></div>
+    <div class="stat"><b id="sTimer">--</b><span>Timer</span></div>
+  </div>
+</div>
+<div id="err"></div><div id="ok"></div>
+
+<div id="setup" class="card" style="max-width:640px">
+  <h3>Create a class</h3>
+  <div class="row">
+    <input id="iname" placeholder="Your name" maxlength="60">
+    <input id="period" placeholder="Class period (e.g. Period 3)" maxlength="30">
+    <input id="school" placeholder="School (optional)" maxlength="60">
+    <input id="subject" placeholder="Subject (optional)" maxlength="60">
+  </div>
+  <div style="margin-top:8px"><button onclick="createClass()">Create class</button></div>
+</div>
+
+<div id="live" class="grid" style="display:none">
+
+  <div class="card">
+    <h3>Class code</h3>
+    <div class="code" id="code"></div>
+    <div class="muted" id="cmeta"></div>
+    <div class="link" style="margin:8px 0" id="joinurl"></div>
+    <div class="row">
+      <button onclick="copyLink()">Copy join link</button>
+      <button class="ghost" onclick="printCode()">Print code sheet</button>
+      <button class="danger" onclick="endClass()">End class</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Timer and scenario</h3>
+    <div class="row">
+      <input id="mins" type="number" min="1" max="180" value="10" style="width:80px"> min
+      <button onclick="startTimer()">Start timer</button>
+      <button class="ghost" onclick="stopTimer()">Stop</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <select id="scen">
+        <option>Mixed Storm Day</option>
+        <option>OKC Supercell Drill</option>
+        <option>Bow Echo Drill</option>
+        <option>QLCS Tornado Drill</option>
+        <option>Tornado Outbreak</option>
+        <option>False Alarm Trap</option>
+      </select>
+      <button onclick="sendScenario()">Send scenario</button>
+    </div>
+    <div class="muted" style="margin-top:6px">Students see the scenario name. Switching the simulator itself is not built yet.</div>
+  </div>
+
+  <div class="card span2">
+    <h3>Students (<span id="count">0</span>)</h3>
+    <div class="row" style="margin-bottom:8px">
+      <input id="q" placeholder="Search name" style="width:200px" oninput="draw()">
+      <select id="filter" onchange="draw()">
+        <option value="all">All</option><option value="online">Online</option>
+        <option value="offline">Offline</option><option value="locked">Locked</option>
+      </select>
+      <button class="ghost" onclick="selectAll(true)">Select all</button>
+      <button class="ghost" onclick="selectAll(false)">Clear</button>
+      <button onclick="bulk('message')">Message selected</button>
+      <button onclick="bulk('lock')">Lock selected</button>
+      <button onclick="bulk('unlock')">Unlock selected</button>
+      <button class="danger" onclick="removeSelected()">Remove selected</button>
+      <button class="ghost" onclick="exportCsv()">Export CSV</button>
+      <button class="ghost" id="pauseBtn" onclick="togglePause()">Pause refresh</button>
+    </div>
+    <div style="overflow:auto;max-height:420px">
+      <table>
+        <thead><tr><th style="width:30px"></th><th>Name</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="roster"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Message the class</h3>
+    <textarea id="bcast" maxlength="300" placeholder="Message to the whole class"></textarea>
+    <div class="row" style="margin-top:6px">
+      <button onclick="sendAllMsg()">Send to all</button>
+      <button class="ghost" onclick="sendAll('lock','')">Lock all</button>
+      <button class="ghost" onclick="sendAll('unlock','')">Unlock all</button>
+    </div>
+    <div class="row presets" style="margin-top:8px">
+      <button class="ghost" onclick="preset('Quiet, please. Eyes on your screen.')">Quiet</button>
+      <button class="ghost" onclick="preset('Break. Back in 5 minutes.')">Break</button>
+      <button class="ghost" onclick="preset('Start the drill now.')">Start drill</button>
+      <button class="ghost" onclick="preset('Stop. Review your warning decision.')">Review</button>
+      <button class="ghost" onclick="preset('Great work today!')">Praise</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Activity log</h3>
+    <div class="log" id="log"><div class="muted">No commands sent yet.</div></div>
+  </div>
+
+</div>
+
+<script>
+const API = 'api.php?action=';
+let session = JSON.parse(localStorage.getItem('awipsInstructor') || 'null');
+let students = [], selected = new Set(), timer = null, histTimer = null, paused = false;
+let timerEnd = 0, timerIv = null;
+const $ = id => document.getElementById(id);
+
+async function call(action, body) {
+  const r = await fetch(API + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || 'Request failed');
+  return d;
+}
+const cmd = (type, target, payload) => call('command', { code: session.code, token: session.token, target, type, payload });
+function setErr(t) { $('err').textContent = t || ''; }
+function setOk(t) { $('ok').textContent = t || ''; if (t) setTimeout(() => { if ($('ok').textContent === t) $('ok').textContent = ''; }, 3000); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function ids() { return [...selected]; }
+
+async function createClass() {
+  setErr('');
+  try {
+    const d = await call('create', { instructor_name: $('iname').value, class_period: $('period').value, school: $('school').value, subject: $('subject').value });
+    session = { code: d.code, token: d.token };
+    localStorage.setItem('awipsInstructor', JSON.stringify(session));
+    showLive();
+  } catch (e) { setErr(e.message); }
+}
+
+function joinUrl() { return location.origin + location.pathname.replace('instructor.html', '') + 'join.html?code=' + session.code; }
+
+function showLive() {
+  $('setup').style.display = 'none';
+  $('live').style.display = 'grid';
+  $('stats').style.display = 'flex';
+  $('code').textContent = session.code;
+  $('joinurl').textContent = joinUrl();
+  refresh(); loadHistory();
+  timer = setInterval(() => { if (!paused) refresh(); }, 3000);
+  histTimer = setInterval(() => { if (!paused) loadHistory(); }, 8000);
+}
+
+async function refresh() {
+  try {
+    const d = await call('roster', { code: session.code, token: session.token });
+    students = d.students;
+    const c = d.class;
+    $('meta').textContent = `${c.period} · ${c.instructor}` + (c.school ? ' · ' + c.school : '') + (c.subject ? ' · ' + c.subject : '');
+    $('cmeta').textContent = $('meta').textContent;
+    $('sTotal').textContent = students.length;
+    $('sOnline').textContent = students.filter(s => s.online).length;
+    $('sLocked').textContent = students.filter(s => s.locked).length;
+    $('count').textContent = students.length;
+    draw();
+    setErr('');
+  } catch (e) { handleErr(e); }
+}
+
+function handleErr(e) {
+  if (/not found|does not match/i.test(e.message)) {
+    clearInterval(timer); clearInterval(histTimer);
+    localStorage.removeItem('awipsInstructor'); session = null;
+    $('live').style.display = 'none'; $('stats').style.display = 'none'; $('setup').style.display = 'block';
+    setErr('This class has ended. Create a new one to continue.');
+  } else setErr(e.message);
+}
+
+function filtered() {
+  const term = $('q').value.trim().toLowerCase(), f = $('filter').value;
+  return students.filter(s => (!term || s.name.toLowerCase().includes(term)) &&
+    (f === 'all' || (f === 'online' && s.online) || (f === 'offline' && !s.online) || (f === 'locked' && s.locked)));
+}
+
+function draw() {
+  const list = filtered();
+  $('roster').innerHTML = list.map(s => `<tr>
+      <td><input type="checkbox" ${selected.has(s.id) ? 'checked' : ''} onchange="toggleSel(${s.id}, this.checked)"></td>
+      <td>${esc(s.name)}</td>
+      <td><span class="${s.online ? 'on' : 'off'}">${s.online ? 'Online' : 'Offline'}</span>${s.locked ? ' <span class="pill lk">Locked</span>' : ''}</td>
+      <td>
+        <button onclick="msgOne(${s.id}, '${esc(s.name).replace(/'/g, '')}')">Message</button>
+        <button onclick="lockOne(${s.id}, ${!s.locked})">${s.locked ? 'Unlock' : 'Lock'}</button>
+        <button class="danger" onclick="removeOne(${s.id}, '${esc(s.name).replace(/'/g, '')}')">Remove</button>
+      </td></tr>`).join('') || '<tr><td colspan="4" class="muted">No students match.</td></tr>';
+}
+function toggleSel(id, on) { on ? selected.add(id) : selected.delete(id); }
+function selectAll(on) { selected = on ? new Set(filtered().map(s => s.id)) : new Set(); draw(); }
+
+async function act(fn, okMsg) {
+  try { await fn(); setOk(okMsg); loadHistory(); refresh(); } catch (e) { handleErr(e); }
+}
+function msgOne(id, name) {
+  const t = prompt('Message to ' + name + ':'); if (t && t.trim()) act(() => cmd('message', id, t.trim()), 'Message sent.');
+}
+function lockOne(id, lock) { act(() => cmd(lock ? 'lock' : 'unlock', id, ''), lock ? 'Locked.' : 'Unlocked.'); }
+function removeOne(id, name) {
+  if (!confirm('Remove ' + name + ' from the class?')) return;
+  act(() => call('remove', { code: session.code, token: session.token, student_id: id }), 'Removed ' + name + '.');
+}
+async function removeSelected() {
+  if (!selected.size) return setErr('Select students first.');
+  if (!confirm(`Remove ${selected.size} student(s)?`)) return;
+  for (const id of ids()) await call('remove', { code: session.code, token: session.token, student_id: id }).catch(handleErr);
+  selected.clear(); setOk('Removed selected students.'); refresh(); loadHistory();
+}
+function bulk(type) {
+  if (!selected.size) return setErr('Select students first.');
+  const payload = type === 'message' ? prompt('Message to selected students:') : '';
+  if (type === 'message' && !(payload && payload.trim())) return;
+  act(async () => { for (const id of ids()) await cmd(type, id, payload || ''); }, 'Sent to ' + selected.size + ' student(s).');
+}
+function sendAllMsg() {
+  const v = $('bcast').value.trim();
+  if (!v) return setErr('Type a message first.');
+  act(() => cmd('message', 'all', v), 'Message sent to class.');
+  $('bcast').value = '';
+}
+function sendAll(type, payload) { act(() => cmd(type, 'all', payload), type === 'lock' ? 'Class locked.' : 'Class unlocked.'); }
+function preset(t) { $('bcast').value = t; sendAllMsg(); }
+
+function sendScenario() {
+  act(() => cmd('load_scenario', 'all', $('scen').value), 'Scenario sent: ' + $('scen').value);
+}
+
+function startTimer() {
+  const m = parseInt($('mins').value, 10);
+  if (!(m > 0)) return setErr('Enter minutes.');
+  timerEnd = Date.now() + m * 60000;
+  act(() => cmd('timer', 'all', String(m)), 'Timer started: ' + m + ' min.');
+  clearInterval(timerIv);
+  timerIv = setInterval(() => {
+    const left = Math.max(0, Math.round((timerEnd - Date.now()) / 1000));
+    $('sTimer').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    if (left <= 0) { clearInterval(timerIv); $('sTimer').textContent = 'Done'; }
+  }, 1000);
+}
+function stopTimer() {
+  clearInterval(timerIv); timerEnd = 0; $('sTimer').textContent = '--';
+  act(() => cmd('timer', 'all', '0'), 'Timer stopped.');
+}
+
+function copyLink() {
+  navigator.clipboard.writeText(joinUrl()).then(() => setOk('Join link copied.')).catch(() => setErr('Copy failed. Select the link and copy it.'));
+}
+function printCode() {
+  const w = window.open('', '_blank');
+  w.document.write(`<html><head><title>Class code ${session.code}</title></head><body style="font-family:Segoe UI,sans-serif;text-align:center;padding:40px">
+    <h2>AWIPS II training class</h2><div style="font-size:72px;letter-spacing:12px;font-weight:700">${session.code}</div>
+    <p>Join at: ${joinUrl()}</p></body></html>`);
+  w.document.close(); w.print();
+}
+
+function exportCsv() {
+  const rows = [['Name', 'Status', 'Locked']].concat(students.map(s => [s.name, s.online ? 'Online' : 'Offline', s.locked ? 'Yes' : 'No']));
+  const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'roster_' + session.code + '.csv'; a.click();
+}
+
+function togglePause() {
+  paused = !paused;
+  $('pauseBtn').textContent = paused ? 'Resume refresh' : 'Pause refresh';
+  if (!paused) { refresh(); loadHistory(); }
+}
+
+async function loadHistory() {
+  try {
+    const d = await call('history', { code: session.code, token: session.token });
+    const names = { all: 'Whole class' };
+    $('log').innerHTML = d.commands.map(c => {
+      const who = c.student_id ? esc(c.student_name || 'Student #' + c.student_id) : 'Whole class';
+      const what = c.type === 'timer' ? (c.payload === '0' ? 'stop timer' : 'timer ' + c.payload + ' min') : c.type;
+      const detail = c.type === 'message' || c.type === 'load_scenario' ? ': ' + esc(c.payload || '') : '';
+      return `<div><span class="muted">#${c.id}</span> ${esc(what)}${detail} → ${who}</div>`;
+    }).join('') || '<div class="muted">No commands sent yet.</div>';
+  } catch (e) { /* keep the last log on screen */ }
+}
+
+async function endClass() {
+  if (!confirm('End this class? Students will be disconnected and the code will be released.')) return;
+  if (!confirm('Are you sure? This cannot be undone.')) return;
+  try {
+    await call('end', { code: session.code, token: session.token, confirm: 'yes' });
+    clearInterval(timer); clearInterval(histTimer); clearInterval(timerIv);
+    localStorage.removeItem('awipsInstructor'); session = null;
+    $('live').style.display = 'none'; $('stats').style.display = 'none'; $('setup').style.display = 'block';
+    setErr('Class ended. The code is now available for reuse.');
+  } catch (e) { setErr(e.message); }
+}
+
+if (session) showLive();
+</script>
+</body></html>
