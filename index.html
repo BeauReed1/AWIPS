@@ -1,19 +1,217 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AWIPS II — Choose Mode</title>
+<!doctype html>
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.auth0.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://dev-vpjmf2oqjflbf5gp.us.auth0.com; frame-src https://dev-vpjmf2oqjflbf5gp.us.auth0.com; img-src 'self' data:; base-uri 'self'; form-action 'self' https://dev-vpjmf2oqjflbf5gp.us.auth0.com; object-src 'none'">
+<title>Sign in · AWIPS II Training</title>
 <style>
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:'Segoe UI',Tahoma,sans-serif;
-background:radial-gradient(ellipse at 20% 10%,#2b7bd6,#144b96 45%,#0a2a5c);color:#fff}
-.box{text-align:center;width:min(520px,92vw)}
-h1{font-size:28px;font-weight:300;margin-bottom:28px}
-a.mode{display:block;margin:14px 0;padding:22px;border:1px solid #ffffff66;background:#ffffff1a;color:#fff;text-decoration:none;font-size:20px}
-a.mode:hover{background:#fff;color:#144b96}
-small{display:block;font-size:13px;opacity:.8;margin-top:6px}
-</style></head><body>
-<div class="box">
-  <h1>AWIPS II Training</h1>
-  <a class="mode" href="pc.html">Standalone<small>Practice on your own, no class code</small></a>
-  <a class="mode" href="join.html">Student<small>Enter a class code from your instructor</small></a>
-  <a class="mode" href="instructor.html">Instructor<small>Create a class and manage students</small></a>
-</div>
+  :root { --bg:#0f1b2d; --card:#162238; --line:#26364f; --text:#e8eef7; --muted:#9aa9bf; --accent:#2f6fd0; --accent-hi:#3c7de0; --err:#f0a08f; --ok:#8fd3a8; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;
+         background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .card { width:min(400px,100%); background:var(--card); border:1px solid var(--line); border-radius:12px; padding:32px 28px; }
+  .brand { display:flex; align-items:center; gap:10px; margin-bottom:22px; }
+  .brand .logo { width:34px; height:34px; border-radius:8px; background:var(--accent); display:grid; place-items:center; font-weight:700; font-size:15px; }
+  .brand b { font-size:16px; font-weight:600; display:block; }
+  .brand small { color:var(--muted); font-size:12px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  .sub { color:var(--muted); margin:0 0 22px; font-size:14px; min-height:21px; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:44px; margin:0 0 10px;
+         border:1px solid transparent; border-radius:8px; font:600 15px system-ui,sans-serif; cursor:pointer; transition:background .15s; }
+  .btn-primary { background:var(--accent); color:#fff; }
+  .btn-primary:hover:not(:disabled) { background:var(--accent-hi); }
+  .btn-ghost { background:transparent; color:var(--text); border-color:var(--line); }
+  .btn-ghost:hover:not(:disabled) { background:#ffffff0d; }
+  .btn:disabled { opacity:.6; cursor:wait; }
+  .btn:focus-visible, a:focus-visible, .link:focus-visible { outline:2px solid #9fd0ff; outline-offset:2px; }
+  .spinner { width:16px; height:16px; border:2px solid #ffffff55; border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite; display:none; }
+  .busy .spinner { display:inline-block; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .who { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--line); border-radius:8px; margin-bottom:16px; }
+  .avatar { width:38px; height:38px; border-radius:50%; background:#2a3f63; display:grid; place-items:center; font-weight:600; flex:none; }
+  .who div { min-width:0; }
+  .who strong { display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .who span { color:var(--muted); font-size:12px; }
+  .notice { font-size:13px; border-radius:8px; padding:10px 12px; margin:14px 0 0; display:none; }
+  .notice.show { display:block; }
+  .notice.err { background:#3a1f1f; color:var(--err); border:1px solid #5a2f2f; }
+  .notice.info { background:#1a2d47; color:#bcd6f5; border:1px solid #2a4569; }
+  .divider { height:1px; background:var(--line); margin:20px 0; }
+  .meta { display:flex; justify-content:space-between; gap:12px; font-size:13px; color:var(--muted); flex-wrap:wrap; }
+  .link { color:#8fbfff; text-decoration:none; }
+  .link:hover { text-decoration:underline; }
+  .hidden { display:none !important; }
+  .safe { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:12px; margin-top:14px; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--ok); flex:none; }
+</style></head>
+<body>
+<main class="card" id="card" aria-live="polite">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">NWS</div>
+    <div><b>AWIPS II Training</b><small>Forecaster simulator</small></div>
+  </div>
+
+  <h1 id="title">Sign in</h1>
+  <p class="sub" id="status">Checking your session…</p>
+
+  <!-- Signed out -->
+  <section id="signedout" class="hidden">
+    <button id="btnLogin" class="btn btn-primary"><span class="spinner"></span><span>Sign in</span></button>
+    <button id="btnSignup" class="btn btn-ghost"><span class="spinner"></span><span>Create an account</span></button>
+    <div class="safe"><span class="dot"></span>Sign-in is handled by Auth0. Your password is never sent to this site.</div>
+  </section>
+
+  <!-- Signed in -->
+  <section id="signedin" class="hidden">
+    <div class="who">
+      <div class="avatar" id="avatar" aria-hidden="true">?</div>
+      <div><strong id="who">Your account</strong><span id="whoSub">Signed in</span></div>
+    </div>
+    <button id="btnOpen" class="btn btn-primary"><span class="spinner"></span><span id="openLabel">Open the simulator</span></button>
+    <button id="btnSwitch" class="btn btn-ghost"><span class="spinner"></span><span>Use a different account</span></button>
+    <button id="btnOut" class="btn btn-ghost"><span class="spinner"></span><span>Sign out</span></button>
+  </section>
+
+  <div id="msg" class="notice err" role="alert"></div>
+  <div id="info" class="notice info"></div>
+
+  <div class="divider"></div>
+  <div class="meta">
+    <a class="link" href="../index.html">Back to start page</a>
+    <a class="link" id="help" href="#" >Trouble signing in?</a>
+  </div>
+</main>
+
+<script src="https://cdn.auth0.com/js/auth0-spa-js/2.18/auth0-spa-js.production.js"></script>
+<script>
+(function () {
+  const DOMAIN = 'dev-vpjmf2oqjflbf5gp.us.auth0.com';
+  const CLIENT_ID = 'uYt4IEKTnxPLtXvHVN2x4Yf7HLwfNNfj';
+  const HERE = new URL('index.html', location.href).href;   // must match Auth0 Allowed Callback URL
+  const RETURN_KEY = 'nwsReturn';
+  const DEFAULT_TARGET = new URL('../pc.html', location.href).href;
+  const $ = id => document.getElementById(id);
+
+  // Only same-site addresses (exact origin match) are accepted as a return target.
+  function safeReturn(raw) {
+    try {
+      const u = new URL(raw, location.href);
+      return u.origin === location.origin ? u.href : DEFAULT_TARGET;
+    } catch (e) { return DEFAULT_TARGET; }
+  }
+  function returnTarget() { return safeReturn(sessionStorage.getItem(RETURN_KEY) || DEFAULT_TARGET); }
+
+  function setBusy(btn, on) {
+    btn.disabled = on;
+    btn.classList.toggle('busy', on);
+  }
+  function notice(kind, text) {
+    const el = kind === 'err' ? $('msg') : $('info');
+    const other = kind === 'err' ? $('info') : $('msg');
+    other.classList.remove('show'); other.textContent = '';
+    el.textContent = text;
+    el.classList.toggle('show', !!text);
+  }
+  function clearNotices() { notice('err', ''); notice('info', ''); }
+
+  // Friendly messages for common Auth0 errors.
+  function friendly(err) {
+    const m = (err && (err.error_description || err.message || err.error)) || '';
+    if (/access_denied/i.test(err && err.error || '')) return 'Sign-in was cancelled or not allowed for this account.';
+    if (/blocked|suspend/i.test(m)) return 'This account is blocked. Contact your instructor or administrator.';
+    if (/timeout|network|failed to fetch/i.test(m)) return 'Could not reach the sign-in service. Check your connection and try again.';
+    return m ? 'Sign-in problem: ' + m : 'Something went wrong. Please try again.';
+  }
+
+  function greetingName(user) {
+    return user.name || (user.email ? user.email.split('@')[0] : 'Your account');
+  }
+
+  (async () => {
+    const client = await auth0.createAuth0Client({
+      domain: DOMAIN,
+      clientId: CLIENT_ID,
+      cacheLocation: 'localstorage',
+      useRefreshTokens: true,
+      authorizationParams: { redirect_uri: HERE }
+    });
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('error')) {
+      notice('err', friendly({ error: params.get('error'), error_description: params.get('error_description') }));
+    }
+
+    // Returning from Auth0 after signing in
+    const cameBack = params.has('code') && params.has('state');
+    if (cameBack) {
+      try { await client.handleRedirectCallback(); }
+      catch (e) { notice('err', friendly(e)); }
+      history.replaceState({}, '', HERE);
+    }
+
+    const signedIn = await client.isAuthenticated();
+
+    if (signedIn) {
+      const user = await client.getUser();
+
+      // Just signed in: go straight back to where they were headed.
+      if (cameBack && !params.get('error')) {
+        const target = returnTarget();
+        sessionStorage.removeItem(RETURN_KEY);
+        location.replace(target);
+        return;
+      }
+
+      $('title').textContent = 'Welcome back';
+      $('status').textContent = 'You are signed in.';
+      $('who').textContent = greetingName(user);
+      $('whoSub').textContent = user.email || 'Signed in';
+      $('avatar').textContent = (greetingName(user)[0] || '?').toUpperCase();
+      const pending = sessionStorage.getItem(RETURN_KEY);
+      $('openLabel').textContent = pending ? 'Continue where you left off' : 'Open the simulator';
+      $('signedin').classList.remove('hidden');
+
+      $('btnOpen').onclick = () => {
+        setBusy($('btnOpen'), true);
+        const target = returnTarget();
+        sessionStorage.removeItem(RETURN_KEY);
+        location.href = target;
+      };
+      // Switch account: sign out, then sign back in and ask Auth0 to show the login form.
+      $('btnSwitch').onclick = () => {
+        setBusy($('btnSwitch'), true);
+        client.logout({ logoutParams: { returnTo: HERE } });
+      };
+      $('btnOut').onclick = () => {
+        setBusy($('btnOut'), true);
+        client.logout({ logoutParams: { returnTo: HERE } });
+      };
+    } else {
+      $('title').textContent = 'Sign in';
+      $('status').textContent = 'Sign in to open the simulator. Your saved work follows your account.';
+      $('signedout').classList.remove('hidden');
+
+      $('btnLogin').onclick = async () => {
+        setBusy($('btnLogin'), true); clearNotices();
+        try { await client.loginWithRedirect(); }
+        catch (e) { setBusy($('btnLogin'), false); notice('err', friendly(e)); }
+      };
+      $('btnSignup').onclick = async () => {
+        setBusy($('btnSignup'), true); clearNotices();
+        try { await client.loginWithRedirect({ authorizationParams: { screen_hint: 'signup' } }); }
+        catch (e) { setBusy($('btnSignup'), false); notice('err', friendly(e)); }
+      };
+    }
+
+    $('help').onclick = e => {
+      e.preventDefault();
+      notice('info', 'Forgot your password? Use "Forgot password" on the sign-in form. Still stuck? Ask your instructor to check your account.');
+    };
+  })().catch(e => {
+    $('status').textContent = '';
+    notice('err', 'Could not start sign-in. ' + friendly(e));
+  });
+})();
+</script>
 </body></html>
