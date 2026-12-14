@@ -83,7 +83,7 @@ switch ($action) {
   case 'roster': {
     $c = instructor_class($in);
     $st = db()->prepare("SELECT id, name, locked, last_seen,
-                           (NOW() - INTERVAL 20 SECOND < last_seen) AS online
+                           (NOW() - INTERVAL 45 SECOND < last_seen) AS online
                          FROM students WHERE class_id=? ORDER BY name");
     $st->execute([$c['id']]);
     out(['class' => ['code' => $c['code'], 'period' => $c['class_period'], 'instructor' => $c['instructor_name'],
@@ -96,7 +96,7 @@ switch ($action) {
     $target = $in['target'] ?? 'all';
     $sid = ($target === 'all') ? null : (int)$target;
     $type = clean($in['type'] ?? '', 30);
-    $allowed = ['message', 'lock', 'unlock', 'load_scenario', 'open_file', 'timer'];
+    $allowed = ['message', 'lock', 'unlock', 'load_scenario', 'open_file', 'timer', 'open_app', 'close_all', 'restart', 'screen'];
     if (!in_array($type, $allowed, true)) out(['error' => 'Unknown command.'], 400);
     $payload = is_string($in['payload'] ?? null) ? mb_substr($in['payload'], 0, 2000) : json_encode($in['payload'] ?? null);
     db()->prepare("INSERT INTO commands (class_id, student_id, type, payload) VALUES (?,?,?,?)")
@@ -118,9 +118,10 @@ switch ($action) {
     $st = db()->prepare("SELECT id, student_id, type, payload FROM commands
                          WHERE class_id=? AND id>? AND (student_id IS NULL OR student_id=?) ORDER BY id LIMIT 50");
     $st->execute([$c['id'], $after, $sid]);
-    $locked = db()->prepare("SELECT locked FROM students WHERE id=?");
-    $locked->execute([$sid]);
-    out(['ended' => false, 'commands' => $st->fetchAll(), 'locked' => (bool)($locked->fetchColumn())]);
+    $me = db()->prepare("SELECT locked, (watch_until > NOW()) AS watch FROM students WHERE id=?");
+    $me->execute([$sid]);
+    $row = $me->fetch();
+    out(['ended' => false, 'commands' => $st->fetchAll(), 'locked' => (bool)($row['locked'] ?? 0), 'watch' => (bool)($row['watch'] ?? 0)]);
   }
 
   case 'history': {
@@ -167,6 +168,104 @@ switch ($action) {
     db()->prepare("INSERT INTO user_progress (user_sub, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)")
       ->execute([$sub, $json]);
     out(['ok' => true]);
+  }
+
+  case 'snap_put': {
+    // A student's desktop sends a small picture of its simulator window, plus its last score.
+    $c = active_class($in['code'] ?? '');
+    if (!$c) out(['ended' => true]);
+    $sid = (int)($in['student_id'] ?? 0);
+    $img = (string)($in['img'] ?? '');
+    if (strpos($img, 'data:image/jpeg;base64,') !== 0 || strlen($img) > 250000) out(['error' => 'Bad picture.'], 400);
+    $chk = db()->prepare("SELECT id, (NOW() - INTERVAL 45 SECOND < last_seen) AS on_line FROM students WHERE id = ? AND class_id = ?");
+    $chk->execute([$sid, $c['id']]);
+    $me = $chk->fetch();
+    if (!$me) out(['error' => 'Not in this class.'], 403);
+    // Refuse pictures from students who have not checked in recently (they are offline).
+    if (empty($me['on_line'])) out(['error' => 'Offline.', 'offline' => true], 409);
+    $score = isset($in['score']) && is_numeric($in['score']) ? (int)$in['score'] : null;
+    $info = mb_substr(clean((string)($in['info'] ?? '')), 0, 120);
+    $grade = in_array($in['grade'] ?? '', ['A', 'B', 'C', 'D', 'F'], true) ? $in['grade'] : null;
+    $history = is_string($in['history'] ?? null) ? mb_substr($in['history'], 0, 4000) : null;
+    db()->prepare("INSERT INTO student_snapshots (student_id, class_id, img, score, info, grade, history) VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON DUPLICATE KEY UPDATE img = VALUES(img), score = VALUES(score), info = VALUES(info),
+                   grade = VALUES(grade), history = VALUES(history)")
+      ->execute([$sid, $c['id'], $img, $score, $info, $grade, $history]);
+    out(['ok' => true]);
+  }
+
+  case 'snapshots': {
+    // Instructor reads the latest picture, score, and scenario for each student in the class.
+    $c = instructor_class($in);
+    $st = db()->prepare("SELECT s.id AS student_id, s.name, sn.img, sn.score, sn.info, sn.grade, sn.history,
+                           (NOW() - INTERVAL 45 SECOND < s.last_seen) AS online,
+                           (NOW() - INTERVAL 45 SECOND < sn.updated_at) AS live,
+                           TIMESTAMPDIFF(SECOND, sn.updated_at, NOW()) AS age
+                         FROM students s LEFT JOIN student_snapshots sn ON sn.student_id = s.id
+                         WHERE s.class_id = ? ORDER BY s.name");
+    $st->execute([$c['id']]);
+    $rows = $st->fetchAll();
+    $scores = array_values(array_filter(array_map(fn($r) => $r['score'], $rows), fn($v) => $v !== null));
+    $avg = $scores ? round(array_sum($scores) / count($scores)) : null;
+    out(['students' => $rows, 'average' => $avg]);
+  }
+
+  case 'watch': {
+    // The screen viewer calls this every few seconds while open. The student's desktop speeds up while watched.
+    $c = instructor_class($in);
+    $sid = (int)($in['student_id'] ?? 0);
+    db()->prepare("UPDATE students SET watch_until = NOW() + INTERVAL 12 SECOND WHERE id = ? AND class_id = ?")
+      ->execute([$sid, $c['id']]);
+    out(['ok' => true]);
+  }
+
+  case 'snap_get': {
+    // Latest picture for one student, for the screen viewer page.
+    $c = instructor_class($in);
+    $sid = (int)($in['student_id'] ?? 0);
+    $st = db()->prepare("SELECT s.name, s.locked, sn.img, sn.score, sn.grade, sn.info,
+                           TIMESTAMPDIFF(SECOND, sn.updated_at, NOW()) AS age
+                         FROM students s LEFT JOIN student_snapshots sn ON sn.student_id = s.id
+                         WHERE s.id = ? AND s.class_id = ?");
+    $st->execute([$sid, $c['id']]);
+    $row = $st->fetch();
+    if (!$row) out(['error' => 'Student not found in this class.'], 404);
+    out($row);
+  }
+
+  case 'state_put': {
+    // A student's desktop sends its live state (windows, radar, storms, mouse). Replaces the last one.
+    $c = active_class($in['code'] ?? '');
+    if (!$c) out(['ended' => true]);
+    $sid = (int)($in['student_id'] ?? 0);
+    $chk = db()->prepare("SELECT id, (NOW() - INTERVAL 45 SECOND < last_seen) AS on_line FROM students WHERE id = ? AND class_id = ?");
+    $chk->execute([$sid, $c['id']]);
+    $me = $chk->fetch();
+    if (!$me) out(['error' => 'Not in this class.'], 403);
+    if (empty($me['on_line'])) out(['error' => 'Offline.', 'offline' => true], 409);
+    $state = $in['state'] ?? null;
+    if (!is_array($state)) out(['error' => 'No state.'], 400);
+    $json = json_encode($state);
+    if ($json === false || strlen($json) > 20000) out(['error' => 'State too large.'], 413);
+    db()->prepare("INSERT INTO student_states (student_id, class_id, state) VALUES (?, ?, ?)
+                   ON DUPLICATE KEY UPDATE state = VALUES(state)")
+      ->execute([$sid, $c['id'], $json]);
+    out(['ok' => true]);
+  }
+
+  case 'states': {
+    // Instructor reads the latest live state for every student in the class.
+    $c = instructor_class($in);
+    $st = db()->prepare("SELECT s.id AS student_id, s.name, s.locked,
+                           (NOW() - INTERVAL 45 SECOND < s.last_seen) AS online,
+                           st.state, TIMESTAMPDIFF(SECOND, st.updated_at, NOW()) AS age
+                         FROM students s LEFT JOIN student_states st ON st.student_id = s.id
+                         WHERE s.class_id = ? ORDER BY s.name");
+    $st->execute([$c['id']]);
+    $rows = $st->fetchAll();
+    foreach ($rows as &$r) { $r['state'] = $r['state'] ? json_decode($r['state'], true) : null; }
+    unset($r);
+    out(['students' => $rows]);
   }
 
   default:

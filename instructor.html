@@ -36,6 +36,12 @@ th{color:#9fd4ff;font-weight:600;font-size:12px}
 .log div{padding:4px 0;border-bottom:1px solid #ffffff1a}
 .presets button{font-size:12px}
 .muted{color:#c8d6ea;font-size:12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.tile{background:#00000040;border:1px solid #ffffff22;border-radius:6px;overflow:hidden}
+.tile img{width:100%;display:block;cursor:zoom-in;background:#000}
+.tmeta{padding:6px 8px;font-size:12px;line-height:1.5}
+.tmeta button{height:26px;font-size:11px;padding:0 7px}
+.gA{color:#7ee787}.gB{color:#a5f3b5}.gC{color:#ffd166}.gD{color:#ffa657}.gF{color:#ffb4a8}
 </style></head><body>
 
 <div class="top">
@@ -45,6 +51,7 @@ th{color:#9fd4ff;font-weight:600;font-size:12px}
     <div class="stat"><b id="sOnline" class="on">0</b><span>Online</span></div>
     <div class="stat"><b id="sLocked" class="lk">0</b><span>Locked</span></div>
     <div class="stat"><b id="sTimer">--</b><span>Timer</span></div>
+    <div class="stat"><b id="sAvg">--</b><span>Avg score</span></div>
   </div>
 </div>
 <div id="err"></div><div id="ok"></div>
@@ -137,6 +144,50 @@ th{color:#9fd4ff;font-weight:600;font-size:12px}
     </div>
   </div>
 
+  <div class="card span2">
+    <h3>Live simulator screens</h3>
+    <div class="row" style="margin-bottom:8px">
+      <button id="liveBtn" class="ghost" onclick="toggleLive()">Pause live view</button>
+      <button id="viewBtn" class="ghost" onclick="toggleView()">Show live view (simulator state)</button>
+      <button class="ghost" onclick="exportScores()">Export scores CSV</button>
+      <span class="muted">Pictures show each student's simulator window only, not their whole screen. They update every 15 seconds.</span>
+    </div>
+    <div id="live-grid" class="tiles"></div>
+    <div id="state-grid" class="tiles" style="display:none"></div>
+  </div>
+
+  <div class="card span2">
+    <h3>Student grades</h3>
+    <div class="muted" id="gdist" style="margin-bottom:8px"></div>
+    <div style="overflow:auto;max-height:340px">
+      <table>
+        <thead><tr><th>Name</th><th>Latest score</th><th>Grade</th><th>Best</th><th>Attempts (last 10)</th><th>Last attempt</th><th>Scenario</th></tr></thead>
+        <tbody id="grades"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Remote control</h3>
+    <div class="muted" style="margin-bottom:8px">These buttons apply to the students you select in the roster.</div>
+    <div class="row">
+      <select id="appPick">
+        <option value="awips">AWIPS workstation</option><option value="notepad">Notepad</option>
+        <option value="obs">Surface observations</option><option value="clock">Clock</option>
+        <option value="calc">Calculator</option><option value="stickies">Sticky notes</option>
+        <option value="scores">Scorecard</option><option value="browser">NWS web links</option>
+        <option value="scenarios">Radar scenarios</option><option value="quiz">Training quiz</option>
+        <option value="reference">Ops reference</option>
+      </select>
+      <button onclick="openAppSel()">Open app</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost" onclick="remoteSelected('close_all','','Closed all windows')">Close all windows</button>
+      <button class="ghost" onclick="remoteSelected('screen','','Requested a fresh picture')">Request picture</button>
+      <button class="danger" onclick="remoteSelected('restart','','Restarting simulation')">Restart simulation</button>
+    </div>
+  </div>
+
   <div class="card">
     <h3>Activity log</h3>
     <div class="log" id="log"><div class="muted">No commands sent yet.</div></div>
@@ -144,11 +195,16 @@ th{color:#9fd4ff;font-weight:600;font-size:12px}
 
 </div>
 
+<div id="modal" onclick="closeModal()" style="display:none;position:fixed;inset:0;background:#000000dd;z-index:100;align-items:center;justify-content:center;flex-direction:column;gap:8px;padding:20px;cursor:zoom-out">
+  <div id="modal-name" style="color:#fff;font-size:15px"></div>
+  <img id="modal-img" style="max-width:100%;max-height:88vh;border:1px solid #ffffff44">
+</div>
+
 <script>
 const API = 'api.php?action=';
 let session = JSON.parse(localStorage.getItem('awipsInstructor') || 'null');
 let students = [], selected = new Set(), timer = null, histTimer = null, paused = false;
-let timerEnd = 0, timerIv = null;
+let timerEnd = 0, timerIv = null, liveTimer = null, liveOn = true, snapCache = [];
 const $ = id => document.getElementById(id);
 
 async function call(action, body) {
@@ -183,6 +239,9 @@ function showLive() {
   $('joinurl').textContent = joinUrl();
   refresh(); loadHistory();
   timer = setInterval(() => { if (!paused) refresh(); }, 3000);
+  loadLive();
+  liveTimer = setInterval(loadLive, 10000);
+  if (viewMode === 'state') loadStates();
   histTimer = setInterval(() => { if (!paused) loadHistory(); }, 8000);
 }
 
@@ -204,7 +263,7 @@ async function refresh() {
 
 function handleErr(e) {
   if (/not found|does not match/i.test(e.message)) {
-    clearInterval(timer); clearInterval(histTimer);
+    clearInterval(timer); clearInterval(histTimer); clearInterval(liveTimer);
     localStorage.removeItem('awipsInstructor'); session = null;
     $('live').style.display = 'none'; $('stats').style.display = 'none'; $('setup').style.display = 'block';
     setErr('This class has ended. Create a new one to continue.');
@@ -224,6 +283,7 @@ function draw() {
       <td>${esc(s.name)}</td>
       <td><span class="${s.online ? 'on' : 'off'}">${s.online ? 'Online' : 'Offline'}</span>${s.locked ? ' <span class="pill lk">Locked</span>' : ''}</td>
       <td>
+        <button onclick="openScreen(${s.id})">View screen</button>
         <button onclick="msgOne(${s.id}, '${esc(s.name).replace(/'/g, '')}')">Message</button>
         <button onclick="lockOne(${s.id}, ${!s.locked})">${s.locked ? 'Unlock' : 'Lock'}</button>
         <button class="danger" onclick="removeOne(${s.id}, '${esc(s.name).replace(/'/g, '')}')">Remove</button>
@@ -304,6 +364,170 @@ function exportCsv() {
   a.download = 'roster_' + session.code + '.csv'; a.click();
 }
 
+async function loadLive() {
+  if (!liveOn || !session) return;
+  try {
+    const d = await call('snapshots', { code: session.code, token: session.token });
+    snapCache = d.students;
+    $('sAvg').textContent = d.average === null ? '--' : d.average;
+    drawLive();
+    drawGrades();
+  } catch (e) { /* keep the last pictures on screen */ }
+}
+function drawLive() {
+  $('live-grid').innerHTML = snapCache.map(s => {
+    const seen = s.age === null ? '' : (s.age < 60 ? s.age + 's ago' : Math.round(s.age / 60) + 'm ago');
+    const pic = s.img ? `<img src="${s.img}" alt="${esc(s.name)} simulator" onclick="enlarge(${s.student_id})" style="${s.online ? '' : 'filter:grayscale(1) brightness(.55)'}">`
+                      : '<div class="muted" style="padding:30px;text-align:center">No picture yet</div>';
+    const status = s.online ? '<span class="on">● online</span>' : '<span class="off">● offline</span>';
+    const stale = (!s.online && s.img) ? `<div class="muted">Offline. Last picture ${seen}.</div>` : '';
+    return `<div class="tile"><div>${pic}</div><div class="tmeta">
+      <b>${esc(s.name)}</b> ${status}<br>${stale}
+      <span class="muted">${s.score !== null ? 'Score ' + s.score : 'No score yet'}${s.info ? ' · ' + esc(s.info) : ''}</span><br>
+      <span class="muted">${seen}</span>
+      <div class="row" style="margin-top:4px">
+        <button onclick="openScreen(${s.student_id})">View screen</button>
+        <button class="ghost" onclick="remote([${s.student_id}],'screen','','Requested picture')">Refresh</button>
+        <button class="ghost" onclick="remote([${s.student_id}],'close_all','','Closed windows')">Close windows</button>
+        <button class="danger" onclick="remote([${s.student_id}],'restart','','Restarting simulation')">Restart</button>
+      </div></div></div>`;
+  }).join('') || '<div class="muted">No students yet.</div>';
+}
+
+// ---------- Live state view: redraws each student's simulator from their state ----------
+let viewMode = 'pics', stateCache = [], stateTimer = null;
+function toggleView() {
+  viewMode = viewMode === 'pics' ? 'state' : 'pics';
+  $('live-grid').style.display = viewMode === 'pics' ? '' : 'none';
+  $('state-grid').style.display = viewMode === 'state' ? '' : 'none';
+  $('viewBtn').textContent = viewMode === 'pics' ? 'Show live view (simulator state)' : 'Show pictures';
+  clearInterval(stateTimer);
+  if (viewMode === 'state') { loadStates(); stateTimer = setInterval(loadStates, 2000); }
+}
+async function loadStates() {
+  if (!session || viewMode !== 'state') return;
+  try {
+    const d = await call('states', { code: session.code, token: session.token });
+    stateCache = d.students;
+    drawStates();
+  } catch (e) { /* keep the last view on screen */ }
+}
+function drawStates() {
+  const grid = $('state-grid');
+  if (!stateCache.length) { grid.innerHTML = '<div class="muted">No students yet.</div>'; return; }
+  grid.innerHTML = stateCache.map(s => {
+    const st = s.state || {};
+    const d = st.desk || { w: 800, h: 500 };
+    const wins = (st.windows || []).filter(w => !w.min).sort((a, b) => a.z - b.z).map(w =>
+      `<div style="position:absolute;left:${w.x / d.w * 100}%;top:${w.y / d.h * 100}%;width:${w.w / d.w * 100}%;height:${w.h / d.h * 100}%;background:#1d2a3d;border:1px solid #3a4a63;border-radius:3px;overflow:hidden">` +
+      `<div style="background:#2a3f63;color:#dbe6f5;font:9px Segoe UI,sans-serif;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title)}</div></div>`).join('');
+    const mouse = st.mouse ? `<div style="position:absolute;left:${st.mouse.x * 100}%;top:${st.mouse.y * 100}%;width:7px;height:7px;margin:-3px 0 0 -3px;border-radius:50%;background:#ffd24a"></div>` : '';
+    const age = s.age === null || s.age === undefined ? 'no update yet' : (s.age < 60 ? s.age + 's ago' : Math.round(s.age / 60) + 'm ago');
+    const radarLine = st.radar ? `${esc(st.radar.site)} ${esc(st.radar.label)} · frame ${st.radar.frame}/${st.radar.frames}` : 'No radar yet';
+    const dim = s.online ? '' : 'filter:grayscale(1) brightness(.5);';
+    return `<div class="tile">
+      <div style="margin-bottom:4px"><b>${esc(s.name)}</b> <span class="${s.online ? 'on' : 'off'}">● ${s.online ? 'online' : 'offline'}</span>${s.locked ? ' <span class="pill lk">Locked</span>' : ''}</div>
+      <div class="muted" style="margin-bottom:6px">Tab: ${esc(st.tab || '—')} · Away ${st.away || 0} times · ${st.warnings || 0} warnings · ${age}</div>
+      <div style="position:relative;width:100%;aspect-ratio:${d.w} / ${d.h};background:#0b1a33;overflow:hidden;border-radius:4px;${dim}">${wins}${mouse}</div>
+      <div class="muted" style="margin:6px 0 2px">${radarLine}</div>
+      <canvas data-cv="${s.student_id}" width="300" height="200" style="width:100%;height:auto;background:#02050c;border-radius:4px;${dim}"></canvas>
+    </div>`;
+  }).join('');
+  stateCache.forEach(s => {
+    const cv = grid.querySelector(`canvas[data-cv="${s.student_id}"]`);
+    if (cv && s.state && s.state.radar) drawRadarState(cv, s.state);
+  });
+}
+// Draws the radar from the student's state: range rings, storm cells, labels, tracks, rotation tags.
+function drawRadarState(cv, st) {
+  const r = st.radar, D = r.dom;
+  if (!D) return;
+  const W = cv.width, H = cv.height, ctx = cv.getContext('2d');
+  const x = lng => (lng - D.W) / (D.E - D.W) * W;
+  const y = lat => (D.N - lat) / (D.N - D.S) * H;
+  ctx.fillStyle = '#02050c'; ctx.fillRect(0, 0, W, H);
+  const pxPerKm = W / ((D.E - D.W) * 111 * Math.cos(r.lat * Math.PI / 180));
+  ctx.strokeStyle = '#2a4a7a'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
+  [50, 100, 150].forEach(km => { ctx.beginPath(); ctx.arc(x(r.lng), y(r.lat), km * pxPerKm, 0, 2 * Math.PI); ctx.stroke(); });
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(x(r.lng), y(r.lat), 3, 0, 2 * Math.PI); ctx.fill();
+  ctx.fillStyle = '#9fb3cf'; ctx.font = '10px Segoe UI,sans-serif';
+  ctx.fillText(r.site, x(r.lng) + 5, y(r.lat) - 5);
+  (st.storms || []).forEach(c => {
+    const px = x(c.lng), py = y(c.lat), rad = 6 + c.env * 22;
+    const col = c.dbz >= 60 ? 'rgba(253,0,0,.7)' : c.dbz >= 50 ? 'rgba(253,149,0,.7)' : c.dbz >= 40 ? 'rgba(0,142,0,.7)' : 'rgba(1,159,244,.6)';
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, rad, 0, 2 * Math.PI); ctx.fill();
+    ctx.strokeStyle = '#ffd24a'; ctx.setLineDash([4, 3]); ctx.beginPath();
+    ctx.moveTo(px, py); ctx.lineTo(x(c.lng + c.mv[1] * 30), y(c.lat + c.mv[0] * 30)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#fff'; ctx.font = '10px Segoe UI,sans-serif';
+    ctx.fillText(c.id + ' ' + c.name, px + rad + 3, py - 2);
+    ctx.fillStyle = c.rot ? '#ff6b6b' : '#cfe0f5';
+    ctx.fillText(c.dbz + ' dBZ' + (c.rot ? ' ROT' : ''), px + rad + 3, py + 9);
+  });
+}
+
+function gradeOf(n) { return n === null || n === undefined ? null : n >= 88 ? 'A' : n >= 78 ? 'B' : n >= 68 ? 'C' : n >= 58 ? 'D' : 'F'; }
+function drawGrades() {
+  const rows = snapCache.map(s => {
+    let hist = [];
+    try { hist = JSON.parse(s.history || '[]'); } catch (e) { hist = []; }
+    const scores = hist.map(h => h.score).filter(v => v !== null && v !== undefined);
+    return {
+      name: s.name, score: s.score, grade: s.grade || gradeOf(s.score),
+      best: scores.length ? Math.max(...scores) : s.score,
+      attempts: hist.length, last: hist[0] ? hist[0].when : '', info: s.info || ''
+    };
+  }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  const dist = { A: 0, B: 0, C: 0, D: 0, F: 0 };
+  rows.forEach(r => { if (r.grade) dist[r.grade]++; });
+  $('gdist').textContent = 'Class grades: ' + Object.entries(dist).map(([g, n]) => g + ' ' + n).join(' · ');
+  $('grades').innerHTML = rows.map(r => `<tr>
+      <td>${esc(r.name)}</td>
+      <td>${r.score ?? '—'}</td>
+      <td><b class="g${r.grade || 'x'}">${r.grade || '—'}</b></td>
+      <td>${r.best ?? '—'}</td><td>${r.attempts}</td><td>${esc(r.last)}</td><td>${esc(r.info)}</td></tr>`).join('')
+    || '<tr><td colspan="7" class="muted">No grades yet.</td></tr>';
+}
+
+// Remote control: send a command to each student in the list
+async function remote(ids, type, payload, label) {
+  if (!ids.length) return setErr('Select students first.');
+  act(async () => { for (const id of ids) await cmd(type, id, payload || ''); },
+      label + ' (' + ids.length + ' student' + (ids.length === 1 ? '' : 's') + ').');
+}
+function remoteSelected(type, payload, label) {
+  if (!selected.size) return setErr('Select students in the roster first.');
+  remote([...selected], type, payload, label);
+}
+function openAppSel() {
+  const app = $('appPick').value;
+  remoteSelected('open_app', app, 'Opened ' + $('appPick').selectedOptions[0].text);
+}
+
+function openScreen(id) { window.open('screen.html?id=' + id, '_blank'); }
+function enlarge(id) {
+  const s = snapCache.find(x => x.student_id == id);
+  if (!s || !s.img) return;
+  $('modal-img').src = s.img;
+  $('modal-name').textContent = s.name + (s.score !== null ? ' · score ' + s.score : '') + (s.info ? ' · ' + s.info : '');
+  $('modal').style.display = 'flex';
+}
+function closeModal() { $('modal').style.display = 'none'; }
+function toggleLive() {
+  liveOn = !liveOn;
+  $('liveBtn').textContent = liveOn ? 'Pause live view' : 'Resume live view';
+  if (liveOn) loadLive();
+}
+function exportScores() {
+  const rows = [['Name', 'Score', 'Scenario', 'Last update (seconds ago)']]
+    .concat(snapCache.map(s => [s.name, s.score ?? '', s.info || '', s.age ?? '']));
+  const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'scores_' + session.code + '.csv';
+  a.click();
+}
+
 function togglePause() {
   paused = !paused;
   $('pauseBtn').textContent = paused ? 'Resume refresh' : 'Pause refresh';
@@ -328,7 +552,7 @@ async function endClass() {
   if (!confirm('Are you sure? This cannot be undone.')) return;
   try {
     await call('end', { code: session.code, token: session.token, confirm: 'yes' });
-    clearInterval(timer); clearInterval(histTimer); clearInterval(timerIv);
+    clearInterval(timer); clearInterval(histTimer); clearInterval(liveTimer); clearInterval(timerIv);
     localStorage.removeItem('awipsInstructor'); session = null;
     $('live').style.display = 'none'; $('stats').style.display = 'none'; $('setup').style.display = 'block';
     setErr('Class ended. The code is now available for reuse.');

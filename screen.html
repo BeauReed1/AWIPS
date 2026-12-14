@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live student screen</title>
+<style>
+  body{margin:0;background:#0b1a33;color:#fff;font-family:'Segoe UI',Tahoma,sans-serif;display:flex;flex-direction:column;min-height:100vh}
+  header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;background:#0e2748;border-bottom:1px solid #ffffff22}
+  #who{font-size:16px;font-weight:600}
+  .muted{color:#c8d6ea;font-size:12px}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#666;margin-right:5px;vertical-align:middle}
+  .dot.on{background:#3fb950}
+  main{flex:1;display:flex;align-items:center;justify-content:center;padding:10px;min-height:0}
+  #shot{max-width:100%;max-height:calc(100vh - 70px);border:1px solid #ffffff33;background:#000}
+  #msg{padding:30px;color:#ffb4a8;text-align:center;font-size:15px}
+  button{height:30px;padding:0 11px;border:0;border-radius:4px;background:#fff;color:#144b96;cursor:pointer}
+  button:hover{background:#dfeaff}
+  button:disabled{opacity:.5;cursor:default}
+  button.danger{background:#c0392b;color:#fff}button.danger:hover{background:#e74c3c}
+  select{height:30px;max-width:220px;border:0;border-radius:4px;padding:0 6px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;background:#0b1a33;border-bottom:1px solid #ffffff1a}
+  #flash{font-size:12px;color:#bff0c5;min-height:16px;margin-left:auto}
+</style></head>
+<body>
+<header>
+  <span id="who">Student screen</span>
+  <span class="muted"><span class="dot" id="dot"></span><span id="stateTxt">Connecting…</span></span>
+  <span style="flex:1"></span>
+  <span class="muted" id="age"></span>
+  <button id="pause">Pause</button>
+  <button onclick="window.close()">Close</button>
+</header>
+<div class="bar">
+  <label class="muted">Student</label><select id="pick" disabled></select>
+  <select id="app" aria-label="App to open"></select>
+  <button id="openApp">Open app</button>
+  <button id="closeAll">Close windows</button>
+  <button id="snapNow">Request picture</button>
+  <button id="sendMsg">Send message</button>
+  <button id="lock">Lock</button>
+  <button id="restart" class="danger">Restart</button>
+  <span id="flash"></span>
+</div>
+<main>
+  <div id="msg" hidden></div>
+  <img id="shot" alt="Student simulator window" hidden>
+</main>
+
+<script>
+  // Shows one student's simulator window. The picture refreshes every 2.5 seconds while this page is open.
+  // Viewing it asks the student's desktop to send pictures faster. The student's desktop returns to normal
+  // about 12 seconds after this page closes.
+  const API = 'api.php?action=';
+  const sid = parseInt(new URLSearchParams(location.search).get('id'), 10);
+  const session = JSON.parse(localStorage.getItem('awipsInstructor') || 'null');
+  const $ = id => document.getElementById(id);
+  let lastImg = '', paused = false, pollIv = null, watchIv = null;
+
+  function showMessage(text) { $('msg').textContent = text; $('msg').hidden = false; $('shot').hidden = true; }
+  function setState(live, text) { $('dot').className = 'dot' + (live ? ' on' : ''); $('stateTxt').textContent = text; }
+
+  async function call(action, body) {
+    const r = await fetch(API + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('Server error ' + r.status));
+    return d;
+  }
+
+  async function keepWatching() {
+    try { await call('watch', { code: session.code, token: session.token, student_id: sid }); } catch (e) { /* try again next time */ }
+  }
+
+  async function refreshPicture() {
+    if (paused) return;
+    try {
+      const d = await call('snap_get', { code: session.code, token: session.token, student_id: sid });
+      let title = d.name || 'Student';
+      if (d.score !== null && d.score !== undefined) title += '  ·  score ' + d.score + (d.grade ? ' (' + d.grade + ')' : '');
+      $('who').textContent = title;
+      setLocked(!!d.locked);
+      if (d.img) {
+        if (d.img !== lastImg) { $('shot').src = d.img; lastImg = d.img; }
+        $('shot').hidden = false; $('msg').hidden = true;
+      } else {
+        showMessage('No picture yet. Make sure this student has the simulator open.');
+      }
+      const fresh = d.age !== null && d.age !== undefined && d.age < 10;
+      setState(fresh, fresh ? 'Live' : 'Waiting for an update');
+      $('age').textContent = d.age !== null && d.age !== undefined ? 'Updated ' + d.age + 's ago' : '';
+    } catch (e) {
+      if (/not found|does not match|ended|Not found/i.test(e.message)) {
+        showMessage('This class has ended, or you are no longer signed in as the instructor.');
+        clearInterval(pollIv); clearInterval(watchIv);
+      } else {
+        setState(false, 'Connection problem. Retrying…');
+      }
+    }
+  }
+
+  if (!session) {
+    showMessage('Open the instructor page and sign in with your class code first.');
+  } else if (!sid) {
+    showMessage('No student selected. Use the View screen button on the instructor page.');
+  } else {
+    keepWatching();
+    refreshPicture();
+    pollIv = setInterval(refreshPicture, 2500);
+    watchIv = setInterval(keepWatching, 5000);
+  }
+
+  // ----- Instructor controls -----
+  const APPS = [['awips','AWIPS workstation'],['notepad','Notepad'],['obs','Surface observations'],['clock','Clock'],['calc','Calculator'],['stickies','Sticky notes'],['scores','Scorecard'],['browser','NWS web links'],['scenarios','Radar scenarios'],['quiz','Training quiz'],['reference','Ops reference']];
+  APPS.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; $('app').appendChild(o); });
+
+  let locked = false, flashTimer = null;
+  function setLocked(v) { locked = v; $('lock').textContent = v ? 'Unlock' : 'Lock'; }
+  function flash(t) { $('flash').textContent = t; clearTimeout(flashTimer); flashTimer = setTimeout(() => $('flash').textContent = '', 3000); }
+  async function send(type, payload, label) {
+    try {
+      await call('command', { code: session.code, token: session.token, target: sid, type, payload: payload || '' });
+      flash(label);
+    } catch (e) { flash('Could not send: ' + e.message); }
+  }
+  async function loadRoster() {
+    try {
+      const d = await call('roster', { code: session.code, token: session.token });
+      $('pick').innerHTML = '';
+      d.students.forEach(s => {
+        const o = document.createElement('option');
+        o.value = s.id; o.textContent = s.name + (s.online ? '' : ' (offline)');
+        o.selected = s.id === sid;
+        $('pick').appendChild(o);
+      });
+      $('pick').disabled = false;
+    } catch (e) { /* keep the box disabled */ }
+  }
+
+  $('pick').onchange = () => { location.search = '?id=' + $('pick').value; };
+  $('openApp').onclick = () => send('open_app', $('app').value, 'Opened ' + $('app').selectedOptions[0].text);
+  $('closeAll').onclick = () => send('close_all', '', 'Closed all windows');
+  $('snapNow').onclick = () => { send('screen', '', 'Requested a fresh picture'); refreshPicture(); };
+  $('sendMsg').onclick = () => {
+    const t = prompt('Message to this student:');
+    if (t && t.trim()) send('message', t.trim(), 'Message sent');
+  };
+  $('lock').onclick = () => {
+    const was = locked;
+    setLocked(!was);
+    send(was ? 'unlock' : 'lock', '', was ? 'Unlocked' : 'Locked');
+  };
+  $('restart').onclick = () => {
+    if (confirm("Restart this student's simulator? Their current run will reset.")) send('restart', '', 'Restarting simulator');
+  };
+
+  if (session && sid) {
+    loadRoster();
+  } else {
+    ['openApp','closeAll','snapNow','sendMsg','lock','restart'].forEach(id => $(id).disabled = true);
+  }
+
+  $('pause').onclick = () => {
+    paused = !paused;
+    $('pause').textContent = paused ? 'Resume' : 'Pause';
+    if (!paused) refreshPicture();
+  };
+</script>
+</body></html>

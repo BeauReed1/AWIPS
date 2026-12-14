@@ -6,6 +6,7 @@
 <title>AWIPS II — NWS Forecaster Desktop</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.auth0.com/js/auth0-spa-js/2.18/auth0-spa-js.production.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="auth/gate.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',Tahoma,sans-serif}
@@ -147,9 +148,9 @@ const saveSet = () => localStorage.setItem('nwsSettings', JSON.stringify(SET));
 
 const SCAN_MIN = 3;          // every volume scan advances the simulated clock 3 minutes
 const FRAMES = 20;           // rolling loop of 20 radar frames
-const RADAR = { id: 'KTLX', lat: 35.3331, lng: -97.2776 };
-const DOM = { S: 34.3, N: 36.5, W: -98.9, E: -96.0 };
-const NX = 300, NY = Math.round(NX * (DOM.N - DOM.S) / (DOM.E - DOM.W));
+let RADAR = { id: 'KTLX', lat: 35.3331, lng: -97.2776 };
+let DOM = { S: 34.3, N: 36.5, W: -98.9, E: -96.0 };
+let NX = 300, NY = Math.round(NX * (DOM.N - DOM.S) / (DOM.E - DOM.W));
 const scanMs = () => (SET.scan === 'fast' ? 12000 : 180000);
 
 // Hidden ground truth. The radar shows the signature; the scorer knows the truth.
@@ -270,7 +271,7 @@ const utcNow = () => new Date().toISOString().slice(11, 16) + 'Z';
 const clampI = v => Math.max(0, Math.min(NX - 1, v));
 const clampJ = v => Math.max(0, Math.min(NY - 1, v));
 const T = (u, o = {}) => L.tileLayer(u, { maxZoom: 19, attribution: 'Map data © Esri / OSM contributors', ...o });
-const stormPos = (s, m) => ({ lat: s.lat + s.vlat * m, lng: s.lng + s.vlng * m });
+let stormPos = (s, m) => ({ lat: s.lat + s.vlat * m, lng: s.lng + s.vlng * m });
 const typeOf = id => STORMS.find(s => s.id === id).type;
 const curFrame = () => S.frames[S.fi];
 
@@ -1047,13 +1048,13 @@ function renderChat() {
 function verify(w) {
   const hasT = w.hits.some(id => typeOf(id) === 'TOR'), hasS = w.hits.some(id => typeOf(id) === 'SVR');
   if (w.type === 'TOR') {
-    if (hasT) return { d: 5, ok: true, msg: 'Tornado verified inside polygon' };
-    if (hasS) return { d: -5, ok: false, msg: 'Wind/hail storm only — tornado warning overstated' };
-    return { d: -15, ok: false, msg: 'No tornado inside polygon — FALSE ALARM' };
+    if (hasT) return { d: 8, ok: true, msg: 'Tornado verified inside polygon' };
+    if (hasS) return { d: -2, ok: false, msg: 'Wind/hail storm only — tornado warning overstated (partial credit)' };
+    return { d: -10, ok: false, msg: 'No tornado inside polygon — FALSE ALARM' };
   }
-  if (hasS) return { d: 5, ok: true, msg: 'Severe threat verified inside polygon' };
-  if (hasT) return { d: -5, ok: false, msg: 'Tornadic storm only — severe warning understated' };
-  return { d: -10, ok: false, msg: 'No severe storm inside polygon — FALSE ALARM' };
+  if (hasS) return { d: 8, ok: true, msg: 'Severe threat verified inside polygon' };
+  if (hasT) return { d: -2, ok: false, msg: 'Tornadic storm only — severe warning understated (partial credit)' };
+  return { d: -5, ok: false, msg: 'No severe storm inside polygon — FALSE ALARM' };
 }
 // Full evaluation: starts at 50, adds per-warning verdicts, then per-storm coverage against the hidden truth.
 function evaluate() {
@@ -1069,22 +1070,24 @@ function evaluate() {
     const hasT = ws.some(w => w.type === 'TOR'), hasS = ws.some(w => w.type === 'SVR');
     let d, msg;
     if (s.type === 'TOR') {
-      if (hasT) { d = 30; msg = 'Tornado warned with TOR'; }
-      else if (hasS) { d = -5; msg = 'Tornado under-warned as SVR'; }
-      else { d = -25; msg = 'Tornado MISSED'; }
+      if (hasT) { d = 35; msg = 'Tornado warned with TOR'; }
+      else if (hasS) { d = 5; msg = 'Tornado under-warned as SVR (partial credit)'; }
+      else { d = -15; msg = 'Tornado MISSED'; }
     } else if (s.type === 'SVR') {
-      if (hasS) { d = 20; msg = 'Severe storm warned with SVR'; }
-      else if (hasT) { d = -5; msg = 'Wind storm over-warned as TOR'; }
-      else { d = -15; msg = 'Severe storm MISSED'; }
+      if (hasS) { d = 25; msg = 'Severe storm warned with SVR'; }
+      else if (hasT) { d = 5; msg = 'Wind storm over-warned as TOR (partial credit)'; }
+      else { d = -8; msg = 'Severe storm MISSED'; }
     } else {
-      if (ws.length) { d = -20; msg = 'False alarm: warned a non-severe cell'; }
-      else { d = 5; msg = 'Correctly not warned'; }
+      if (ws.length) { d = -8; msg = 'False alarm: warned a non-severe cell'; }
+      else { d = 6; msg = 'Correctly not warned'; }
     }
     sum += d;
     lines.push({ d, txt: `${s.name} (${s.type}): ${msg}` });
   });
-  const total = Math.max(0, Math.min(100, 50 + sum));
-  const grade = total >= 90 ? 'A' : total >= 80 ? 'B' : total >= 70 ? 'C' : total >= 60 ? 'D' : 'F';
+  const cleanRun = !lines.some(l => /FALSE|False alarm/.test(l.txt));
+  if (cleanRun && S.warnings.length) { sum += 5; lines.push({ d: 5, txt: 'Clean run: no false alarms' }); }
+  const total = Math.max(0, Math.min(100, 60 + sum));
+  const grade = total >= 88 ? 'A' : total >= 78 ? 'B' : total >= 68 ? 'C' : total >= 58 ? 'D' : 'F';
   return { total, grade, lines, warnings: S.warnings.length };
 }
 function calcScore() {
@@ -1095,7 +1098,7 @@ function calcScore() {
   showDlg('AWIPS Training Evaluation — Performance Scorecard', `
     <h2 style="margin-bottom:6px">Scenario Score: ${ev.total} / 100 (Grade ${ev.grade})</h2>
     <p><b>Warnings issued:</b> ${ev.warnings} · <b>Spotter reports reviewed:</b> ${S.reports.length}</p>
-    <p style="margin-top:6px"><b>Breakdown (starts at 50):</b></p>
+    <p style="margin-top:6px"><b>Breakdown (starts at 60):</b></p>
     <div style="max-height:260px;overflow:auto;border:1px solid #ccc;background:#fff;padding:6px">
       ${ev.lines.map(l => `<div style="color:${l.d >= 0 ? '#1a7f37' : '#cf222e'}">${l.d >= 0 ? '+' : ''}${l.d} — ${esc(l.txt)}</div>`).join('') || '<div>No warnings or storms evaluated.</div>'}
     </div>
@@ -1783,5 +1786,9 @@ document.addEventListener('DOMContentLoaded', () => {
 <script src="student-client.js"></script>
 <script src="enhancements.js"></script>
 <script src="scenarios.js"></script>
+<script src="sites.js"></script>
+<script src="radar_v2.js"></script>
+<script src="radar_v3.js"></script>
+<script src="radar_v4.js"></script>
 </body>
 </html>

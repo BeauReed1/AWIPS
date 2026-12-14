@@ -94,3 +94,45 @@ Auth0 settings (update these, replacing any older URLs)
 - Allowed Logout URLs: the same address
 - Allowed Web Origins: https://yoursite.infinityfreeapp.com
 Only the sign-in page needs to be listed. pc.html no longer talks to Auth0 directly.
+
+## Live screens, generous scoring (v7)
+Scoring
+- Start score 60 (was 50). Correct warnings earn +8, a near-miss with partial credit earns +5 (the storm was warned with the wrong type), and misses cost less.
+- A clean run with no false alarms earns +5.
+- Grades: A 88+, B 78+, C 68+, D 58+.
+
+Live simulator screens
+- Each student's desktop sends a picture of the simulator window (not the whole screen) every 15 seconds, along with its last score and scenario. Students see a small notice that their instructor can view it.
+- The instructor page shows the latest picture for each student, marks them live or idle, shows scores, and lets you click a picture to enlarge it. It also shows the class average and exports scores as CSV.
+
+Setup
+1. Run schema_snapshots.sql once in phpMyAdmin.
+2. Live pictures use html2canvas from cdnjs. Tell your students this is how the live view works.
+
+## Grades and remote control (v8)
+Grades
+- Each student's desktop sends its latest grade and their last 10 attempts with their live picture.
+- The instructor page shows a Student grades table: latest score, letter grade, best score, number of attempts, last attempt, and scenario. It also shows the class grade distribution.
+
+Remote control
+- Per student (on each live picture): Refresh picture, Close windows, Restart.
+- For selected students (Remote control card): open any app (awips, notepad, obs, clock, calc, stickies, scores, browser, scenarios, quiz, reference), close all windows, request a picture, or restart the simulation.
+- Students see a banner before a restart. The restart reloads their simulator, which resets the current run.
+
+Setup
+- Run schema_control.sql once in phpMyAdmin. It adds the grade and history columns.
+
+## Live screen viewer (v9)
+- Instructor page: each student has a View screen button. It opens screen.html?id=STUDENT_ID in a new tab.
+- The viewer shows that student's simulator window and refreshes about every 2.5 seconds while it's open.
+- Students' desktops send pictures every 2.5 seconds only while they're being watched, and every 15 seconds otherwise. Students see a notice while they're watched.
+- The watch stops about 12 seconds after the viewer closes.
+
+Setup
+- Run schema_screen.sql once in phpMyAdmin. It adds the watch column to the students table.
+
+## Viewer controls (v10)
+The screen viewer now has an instructor toolbar for the student on screen:
+- Switch to another student, without going back to the roster.
+- Open any simulator app, close all windows, or request a fresh picture.
+- Send a message, lock or unlock the screen, or restart the simulator.
